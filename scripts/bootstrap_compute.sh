@@ -25,26 +25,35 @@ if [[ -f "$ROOT/.env" ]]; then
 fi
 PIXI_EXEC="${PIXI_EXEC:-${SCAGENT_SDK_PIXI:-pixi}}"
 PIXI_MANIFEST="${PIXI_MANIFEST:-$ROOT/pixi.toml}"
-PIXI_SCAGENT="${PIXI_SCAGENT:?set PIXI_SCAGENT in .env to the pixi storage root (see .env.example)}"
+PIXI_SCAGENT="${PIXI_SCAGENT:-$HOME/.scagent}"
 
-mkdir -p $PIXI_SCAGENT/envs $PIXI_SCAGENT/cache
+# Build from a fixed workspace so env paths survive plugin updates and checkout moves.
+# shortcut: checkouts sharing one PIXI_SCAGENT share these envs; use separate roots for divergent locks.
+WORKSPACE="$PIXI_SCAGENT/workspace"
+mkdir -p "$WORKSPACE/scripts" "$PIXI_SCAGENT/cache"
+cp "$PIXI_MANIFEST" "$WORKSPACE/pixi.toml"
+cp "$(dirname "$PIXI_MANIFEST")/pixi.lock" "$WORKSPACE/pixi.lock"
+cp "$ROOT/scripts/validate_compute_runtime.py" "$WORKSPACE/scripts/"
 
-# setup pixi env
 export PIXI_CACHE_NETFS_REDIRECT=never
 export PIXI_CACHE_DIR=$PIXI_SCAGENT/cache
-$PIXI_EXEC config set --local detached-environments $PIXI_SCAGENT/envs
-
+(cd "$WORKSPACE" && $PIXI_EXEC config set --local detached-environments false)
 
 # install & test
 for PIXI_ENV in "${PIXI_ENVS[@]}"; do
     $PIXI_EXEC install \
         "${LOCKED_ARGS[@]}" \
         --environment "$PIXI_ENV" \
-        --manifest-path "$PIXI_MANIFEST"
+        --manifest-path "$WORKSPACE/pixi.toml"
 
     $PIXI_EXEC run \
         "${LOCKED_ARGS[@]}" \
         --environment "$PIXI_ENV" \
-        --manifest-path "$PIXI_MANIFEST" \
+        --manifest-path "$WORKSPACE/pixi.toml" \
         check
 done
+
+# a re-solved lock belongs to the repository, not the workspace copy
+if [[ ${#LOCKED_ARGS[@]} -eq 0 ]]; then
+    cp "$WORKSPACE/pixi.lock" "$(dirname "$PIXI_MANIFEST")/pixi.lock"
+fi

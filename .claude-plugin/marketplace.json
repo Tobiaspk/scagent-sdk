@@ -1,0 +1,11 @@
+{
+  "name": "scagent",
+  "owner": { "name": "scagent contributors" },
+  "plugins": [
+    {
+      "name": "scagent",
+      "source": "./",
+      "description": "Skill-driven single-cell RNA-seq analysis with durable sessions and scientific floors"
+    }
+  ]
+}

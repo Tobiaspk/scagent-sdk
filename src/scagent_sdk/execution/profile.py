@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import tomli
+from dotenv import dotenv_values
 
 from scagent_sdk.errors import EnvironmentProfileError
 
@@ -35,6 +36,16 @@ _SAFE_INHERIT = (
     "SLURM_NTASKS",
 )
 _SYSTEM_PATH = "/usr/local/bin:/usr/bin:/bin"
+
+
+def _scagent_home(project_root: Path) -> str:
+    """PIXI_SCAGENT from the checkout or global .env, for callers that never load one (OpenCode)."""
+
+    for env_file in (project_root / ".env", Path.home() / ".scagent" / ".env"):
+        value = dotenv_values(env_file).get("PIXI_SCAGENT") if env_file.is_file() else None
+        if value:
+            return os.path.expanduser(value)
+    return str(Path.home() / ".scagent")
 
 
 def _resolve_path(raw: str) -> Path:
@@ -251,6 +262,8 @@ class EnvironmentRegistry:
         # Repository profiles name paths relative to ${SCAGENT_SDK_PROJECT_ROOT}.
         if source.parent.name == "environments" and source.parent.parent.name == "configs":
             os.environ.setdefault("SCAGENT_SDK_PROJECT_ROOT", str(source.parents[2]))
+            if not os.environ.get("PIXI_SCAGENT"):
+                os.environ["PIXI_SCAGENT"] = _scagent_home(source.parents[2])
         schema_version = int(raw.get("schema_version", 1))
         if schema_version == 1:
             return cls._from_v1(raw, source)

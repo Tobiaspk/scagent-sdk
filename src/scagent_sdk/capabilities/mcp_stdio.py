@@ -8,7 +8,7 @@ from scagent_sdk.capabilities.assembly import CapabilityAssembler
 from scagent_sdk.capabilities.instructions import render_skill_instructions
 
 
-def build_server(assembler: CapabilityAssembler) -> Any:
+def build_server(assembler: CapabilityAssembler, notice: str = "") -> Any:
     """One MCP server with the same floor gate and commit the SDK hooks apply in-process."""
 
     sdk = assembler._sdk()
@@ -36,13 +36,14 @@ def build_server(assembler: CapabilityAssembler) -> Any:
     server = sdk.create_sdk_mcp_server("scagent", tools=tools)["instance"]
     # Keep only the readiness block; the plugin's Skill tool already serves every SKILL.md.
     skills_text = render_skill_instructions(assembler.registry.skills())
-    server.instructions = extensions.system_prompt_suffix.removesuffix(skills_text).strip() or None
+    readiness = extensions.system_prompt_suffix.removesuffix(skills_text).strip()
+    server.instructions = "\n\n".join(part for part in (notice, readiness) if part) or None
     return server
 
 
-async def serve(assembler: CapabilityAssembler) -> None:
+async def serve(assembler: CapabilityAssembler, notice: str = "") -> None:
     from mcp.server.stdio import stdio_server
 
-    server = build_server(assembler)
+    server = build_server(assembler, notice)
     async with stdio_server() as (read, write):
         await server.run(read, write, server.create_initialization_options())

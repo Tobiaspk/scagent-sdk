@@ -19,7 +19,7 @@ from scagent_sdk.capabilities.readiness import probe_packages
 from scagent_sdk.capabilities.registry import CapabilityRegistry
 from scagent_sdk.doctor.agent import AVAILABLE_PROBES, AgentCompatibilityDoctor
 from scagent_sdk.doctor.model import GatewayDoctor
-from scagent_sdk.errors import ScagentSDKError
+from scagent_sdk.errors import EnvironmentProfileError, ScagentSDKError
 from scagent_sdk.execution import EnvironmentBroker, EnvironmentRegistry
 from scagent_sdk.models.limits import ModelLimitResolver
 from scagent_sdk.models.profile import ModelProfileRegistry
@@ -47,6 +47,10 @@ def _load_project_environment() -> Path | None:
             os.environ.get("SCAGENT_SDK_PROJECT_ROOT", Path(__file__).resolve().parents[2])
         ).expanduser()
         candidate = (project_root / ".env").resolve()
+        if not candidate.is_file():
+            # Plugin installs have no checkout .env; fall back to the global scagent home.
+            home = os.environ.get("PIXI_SCAGENT", str(Path.home() / ".scagent"))
+            candidate = Path(home).expanduser() / ".env"
     if not candidate.is_file():
         return None
     load_dotenv(candidate, override=False)
@@ -438,9 +442,25 @@ def _cmd_mcp_serve(args: argparse.Namespace) -> int:
         if sessions
         else AnalysisSession.create(_sessions_root(args), title="Claude Code analysis")
     )
+    notice = ""
+    try:
+        broker = _environment_broker(args)
+    except EnvironmentProfileError as exc:
+        # Serve current-env tools anyway; compute tools report that the broker is missing.
+        broker = None
+        notice = (
+            f"Compute environments are not built ({exc}). Ask the user to run /scagent:setup "
+            "and restart the session before using GPU or compute tools."
+        )
+    if not os.environ.get("TAVILY_API_KEY"):
+        notice += (
+            "\n\nWeb research is off: TAVILY_API_KEY is not set. If the user wants web research, "
+            "ask them to run `/plugin configure scagent@scagent` or add the key to "
+            "~/.scagent/.env, then restart the session. Never ask them to paste the key in chat."
+        )
     registry = CapabilityRegistry(_skills_root(args))
-    assembler = CapabilityAssembler(registry, session, environment_broker=_environment_broker(args))
-    asyncio.run(serve(assembler))
+    assembler = CapabilityAssembler(registry, session, environment_broker=broker)
+    asyncio.run(serve(assembler, notice))
     return 0
 
 

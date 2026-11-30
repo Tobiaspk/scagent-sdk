@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Plugin MCP entrypoint: builds the agent venv on first use, then serves capabilities on stdio.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# An unset plugin option arrives empty or unsubstituted; drop it so a .env can supply the key.
+if [[ -z "${TAVILY_API_KEY:-}" || "$TAVILY_API_KEY" == *'${'* ]]; then unset TAVILY_API_KEY; fi
+export SCAGENT_SDK_UV="${SCAGENT_SDK_UV:-$(command -v uv || echo "$HOME/.local/bin/uv")}"
+# stdout is the MCP channel, so bootstrap output goes to stderr.
+[[ -x "$ROOT/.venv/bin/python" ]] || "$ROOT/scripts/bootstrap_agent.sh" >&2
+exec "$ROOT/.venv/bin/python" -m scagent_sdk.cli mcp-serve "$@"

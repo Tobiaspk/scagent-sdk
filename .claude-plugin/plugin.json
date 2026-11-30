@@ -3,14 +3,23 @@
   "version": "0.1.0",
   "description": "Skill-driven single-cell RNA-seq analysis with durable sessions and scientific floors",
   "skills": "./.claude/skills",
+  "userConfig": {
+    "tavily_api_key": {
+      "type": "string",
+      "title": "Tavily API key (optional)",
+      "description": "Enables the research-web skill. Leave empty to skip, or set TAVILY_API_KEY in ~/.scagent/.env instead.",
+      "sensitive": true,
+      "default": ""
+    }
+  },
   "mcpServers": {
     "scagent": {
-      "command": "${CLAUDE_PLUGIN_ROOT}/.venv/bin/python",
-      "args": ["-m", "scagent_sdk.cli", "mcp-serve"],
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/scagent-mcp",
       "env": {
         "SCAGENT_SDK_PROJECT_ROOT": "${CLAUDE_PLUGIN_ROOT}",
         "SCAGENT_SDK_SKILLS_DIR": "${CLAUDE_PLUGIN_ROOT}/.claude/skills",
-        "SCAGENT_SDK_SESSIONS_DIR": "${CLAUDE_PROJECT_DIR}/sessions"
+        "SCAGENT_SDK_SESSIONS_DIR": "${CLAUDE_PROJECT_DIR}/sessions",
+        "TAVILY_API_KEY": "${user_config.tavily_api_key}"
       }
     }
   },
