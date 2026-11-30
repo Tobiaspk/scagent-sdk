@@ -1,6 +1,5 @@
 {
   "name": "scagent",
-  "version": "0.1.0",
   "description": "Skill-driven single-cell RNA-seq analysis with durable sessions and scientific floors",
   "skills": "./.claude/skills",
   "userConfig": {
