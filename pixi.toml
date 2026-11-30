@@ -33,7 +33,7 @@ scikit-learn = "1.9.*"
 [feature.rapids.pypi-dependencies]
 anndata = "==0.12.17"
 scanpy = "==1.12.1"
-rapids-singlecell = "==0.15.2"
+rapids-singlecell-cu13 = "==0.15.2"
 torch = "==2.12.1"
 scvi-tools = "==1.4.3"
 celltypist = "==1.7.1"
