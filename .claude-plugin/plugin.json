@@ -1,0 +1,29 @@
+{
+  "name": "scagent",
+  "version": "0.1.0",
+  "description": "Skill-driven single-cell RNA-seq analysis with durable sessions and scientific floors",
+  "skills": "./.claude/skills",
+  "mcpServers": {
+    "scagent": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/.venv/bin/python",
+      "args": ["-m", "scagent_sdk.cli", "mcp-serve"],
+      "env": {
+        "SCAGENT_SDK_PROJECT_ROOT": "${CLAUDE_PLUGIN_ROOT}",
+        "SCAGENT_SDK_SKILLS_DIR": "${CLAUDE_PLUGIN_ROOT}/.claude/skills",
+        "SCAGENT_SDK_SESSIONS_DIR": "${CLAUDE_PROJECT_DIR}/sessions"
+      }
+    }
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat \"${CLAUDE_PLUGIN_ROOT}/configs/models/prompts/base.md\""
+          }
+        ]
+      }
+    ]
+  }
+}

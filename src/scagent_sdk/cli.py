@@ -429,6 +429,21 @@ def _start_profile_name(
     return _default_start_profile()
 
 
+def _cmd_mcp_serve(args: argparse.Namespace) -> int:
+    from scagent_sdk.capabilities.mcp_stdio import serve
+
+    sessions = SessionStore.list_sessions(_sessions_root(args))
+    session = (
+        AnalysisSession.resume(_sessions_root(args), sessions[0].session_id)
+        if sessions
+        else AnalysisSession.create(_sessions_root(args), title="Claude Code analysis")
+    )
+    registry = CapabilityRegistry(_skills_root(args))
+    assembler = CapabilityAssembler(registry, session, environment_broker=_environment_broker(args))
+    asyncio.run(serve(assembler))
+    return 0
+
+
 def _cmd_start(args: argparse.Namespace) -> int:
     if not sys.stdin.isatty():
         print("Interactive session requires a TTY. Run scagent-sdk start from a terminal.")
@@ -739,6 +754,14 @@ def _parser() -> argparse.ArgumentParser:
     )
     _add_environments_file(doctor_environment)
     doctor_environment.set_defaults(handler=_cmd_doctor_environment)
+
+    mcp_serve = commands.add_parser(
+        "mcp-serve", help="serve capabilities over stdio MCP, resuming the latest session"
+    )
+    _add_sessions_root(mcp_serve)
+    _add_skills_root(mcp_serve)
+    _add_environments_file(mcp_serve)
+    mcp_serve.set_defaults(handler=_cmd_mcp_serve)
 
     agent = commands.add_parser("agent", help="run a model turn")
     agent_actions = agent.add_subparsers(dest="agent_command", required=True)
