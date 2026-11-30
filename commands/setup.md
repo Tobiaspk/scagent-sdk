@@ -16,5 +16,18 @@ Build the scagent compute environments.
    ```
 
    It needs `uv` and `pixi` on PATH or in their usual install locations.
-4. When it finishes, report whether each environment check passed and tell the user to restart the
-   session so the scagent tools pick up the environments.
+4. While it builds, ask whether scagent should update itself automatically. Explain that updates can
+   change tool behavior between sessions of one analysis (recommend yes while the plugin is in
+   development, no for analyses that must be reproduced). If yes, add this to the
+   `extraKnownMarketplaces` object in `~/.claude/settings.json`, keeping existing entries and using
+   the repo the user installed the marketplace from:
+
+   ```json
+   "scagent": {
+     "source": { "source": "github", "repo": "<owner>/scagent-sdk" },
+     "autoUpdate": true
+   }
+   ```
+
+5. When the build finishes, report whether each environment check passed and tell the user to
+   restart the session so the scagent tools pick up the environments.
