@@ -145,6 +145,7 @@ def compute_pca(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
     )
     metadata.pop("clustering_id", None)
     adata.uns["scagent_sdk"] = metadata
+    variance_ratio = np.asarray(adata.uns["pca"]["variance_ratio"], dtype=float)
     report = {
         "method": "pca",
         "representation_key": "X_pca",
@@ -153,8 +154,9 @@ def compute_pca(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
         "use_highly_variable": use_hvg,
         "random_seed": seed,
         "compute_backend": "rapids_singlecell",
+        "variance_explained": float(variance_ratio.sum()),
+        "variance_ratio": variance_ratio.tolist(),
     }
-    variance_ratio = np.asarray(adata.uns["pca"]["variance_ratio"], dtype=float)
     components = np.arange(1, variance_ratio.size + 1)
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.5))
     axes[0].plot(components, variance_ratio, marker="o", markersize=3, linewidth=1.2)
