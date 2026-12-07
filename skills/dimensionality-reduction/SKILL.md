@@ -6,7 +6,8 @@ description: Compute PCA, a nearest-neighbor graph, or UMAP as three independent
 # Dimensionality Reduction
 
 - `compute_single_cell_pca` creates a PCA representation from `X`, optionally restricted to an
-  existing HVG mask, and returns a variance/cumulative-variance figure for inspection.
+  existing HVG mask, and returns a variance/cumulative-variance figure for inspection. `pca.json`
+  records the per-component `variance_ratio` and their sum, `variance_explained`.
 - `build_single_cell_neighbors` creates a neighbor graph from an explicit representation such as
   `X_pca`, `X_scVI`, or `X_scimilarity`.
 - `compute_single_cell_umap` creates a visualization from an existing neighbor graph.
