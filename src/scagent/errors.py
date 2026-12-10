@@ -1,15 +1,15 @@
 """Project-specific errors with actionable failure modes."""
 
 
-class ScagentSDKError(Exception):
-    """Base class for expected scagent-sdk failures."""
+class ScagentError(Exception):
+    """Base class for expected scagent failures."""
 
 
-class SessionNotFoundError(ScagentSDKError):
+class SessionNotFoundError(ScagentError):
     """The requested scientific session does not exist."""
 
 
-class SessionFormatError(ScagentSDKError):
+class SessionFormatError(ScagentError):
     """A persisted session file is missing, incompatible, or malformed."""
 
 
@@ -21,7 +21,7 @@ class SessionIdentityError(SessionFormatError):
     """Persisted files disagree about which scientific session they belong to."""
 
 
-class ModelProfileError(ScagentSDKError):
+class ModelProfileError(ScagentError):
     """A model profile is missing required or internally consistent configuration."""
 
 
@@ -29,11 +29,11 @@ class ModelProfileNotFoundError(ModelProfileError):
     """The requested model profile does not exist."""
 
 
-class GatewayProbeError(ScagentSDKError):
+class GatewayProbeError(ScagentError):
     """A configured model gateway could not satisfy a diagnostic probe."""
 
 
-class RuntimeExecutionError(ScagentSDKError):
+class RuntimeExecutionError(ScagentError):
     """The model runtime failed before producing a valid terminal result."""
 
 
@@ -67,7 +67,7 @@ class ContextRolloverRequired(RuntimeExecutionError):
         }
 
 
-class CapabilityError(ScagentSDKError):
+class CapabilityError(ScagentError):
     """A skill capability is invalid or could not execute safely."""
 
 

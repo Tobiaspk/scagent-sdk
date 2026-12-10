@@ -22,14 +22,14 @@ import mcp_types as types
 from mcp.server.lowlevel import Server
 from mcp.shared.exceptions import MCPError
 
-from scagent_sdk import __version__
-from scagent_sdk.capabilities.manifest import CapabilityTool
-from scagent_sdk.capabilities.readiness import render_readiness_block
-from scagent_sdk.capabilities.registry import CapabilityRegistry, SkillPackage
-from scagent_sdk.errors import ScagentSDKError
-from scagent_sdk.server import skills as served_skills
-from scagent_sdk.server.analyses import AnalysisCatalog, NoOpenAnalysis
-from scagent_sdk.server.executions import (
+from scagent import __version__
+from scagent.capabilities.manifest import CapabilityTool
+from scagent.capabilities.readiness import render_readiness_block
+from scagent.capabilities.registry import CapabilityRegistry, SkillPackage
+from scagent.errors import ScagentError
+from scagent.server import skills as served_skills
+from scagent.server.analyses import AnalysisCatalog, NoOpenAnalysis
+from scagent.server.executions import (
     TASKS_EXTENSION,
     Execution,
     ExecutionBoard,
@@ -147,7 +147,7 @@ def _analysis_tools(skill_names: list[str]) -> list[types.Tool]:
 
 
 def base_instructions() -> str:
-    return (files("scagent_sdk.server") / "instructions.md").read_text(encoding="utf-8")
+    return (files("scagent.server") / "instructions.md").read_text(encoding="utf-8")
 
 
 def host_summary(catalog: AnalysisCatalog) -> str:
@@ -233,7 +233,7 @@ class ScagentServer:
         for package in packages:
             for spec in package.manifest.tools:
                 if spec.name in reserved or spec.name in self.capabilities:
-                    raise ScagentSDKError(
+                    raise ScagentError(
                         f"tool name {spec.name!r} in skill {package.manifest.skill_id!r} is "
                         "already used by another tool"
                     )
@@ -261,7 +261,7 @@ class ScagentServer:
             return self._analysis_tool(name, arguments)
         except NoOpenAnalysis as exc:
             return _text(str(exc), error=True)
-        except (ScagentSDKError, KeyError) as exc:
+        except (ScagentError, KeyError) as exc:
             message = exc.args[0] if isinstance(exc, KeyError) and exc.args else str(exc)
             return _text(f"{name} failed: {message}", error=True)
 
@@ -290,7 +290,7 @@ class ScagentServer:
         if name == "describe_host":
             reports = render_readiness_block(catalog.readiness, catalog.environments)
             return _text(reports or "No readiness information was probed on this host.")
-        raise ScagentSDKError(f"unknown tool {name!r}")
+        raise ScagentError(f"unknown tool {name!r}")
 
     async def _run_capability(self, ctx: Any, name: str, arguments: dict[str, Any]) -> Any:
         package, spec = self.capabilities[name]
@@ -371,7 +371,7 @@ class ScagentServer:
     async def _get_execution(self, arguments: dict[str, Any]) -> types.CallToolResult:
         execution = self.board.get(str(arguments["execution_id"]))
         if execution is None:
-            raise ScagentSDKError(
+            raise ScagentError(
                 "no running or recent step has that execution_id in this server; "
                 "get_analysis_state shows what was committed"
             )

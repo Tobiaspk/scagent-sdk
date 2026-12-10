@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from scagent_sdk.capabilities.registry import CapabilityRegistry
-from scagent_sdk.server.app import base_instructions
-from scagent_sdk.server.skills import SkillCatalog
+from scagent.capabilities.registry import CapabilityRegistry
+from scagent.server.app import base_instructions
+from scagent.server.skills import SkillCatalog
 
 ROOT = Path(__file__).parents[2]
-SKILLS_ROOT = ROOT / ".claude" / "skills"
+SKILLS_ROOT = ROOT / "skills"
 # Skills whose tools cannot run without a host asset this project never downloads implicitly.
 ASSET_DEPENDENT_SKILLS = {"celltypist-annotation", "scimilarity-annotation"}
 

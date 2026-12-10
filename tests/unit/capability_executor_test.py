@@ -5,14 +5,14 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
-from scagent_sdk.capabilities.executor import CapabilityExecutor
-from scagent_sdk.capabilities.registry import CapabilityRegistry
-from scagent_sdk.capabilities.results import capability_artifact_directory_name
-from scagent_sdk.session import AnalysisSession
+from scagent.capabilities.executor import CapabilityExecutor
+from scagent.capabilities.registry import CapabilityRegistry
+from scagent.capabilities.results import capability_artifact_directory_name
+from scagent.session import AnalysisSession
 
 
 def test_capability_result_is_staged_then_committed_by_hook(tmp_path: Path) -> None:
-    skills_root = Path(__file__).parents[2] / ".claude" / "skills"
+    skills_root = Path(__file__).parents[2] / "skills"
     package = next(
         item
         for item in CapabilityRegistry(skills_root).discover()
@@ -59,7 +59,7 @@ def test_capability_result_is_staged_then_committed_by_hook(tmp_path: Path) -> N
 def test_session_relative_artifact_path_is_resolved_for_the_next_tool(
     tmp_path: Path,
 ) -> None:
-    skills_root = Path(__file__).parents[2] / ".claude" / "skills"
+    skills_root = Path(__file__).parents[2] / "skills"
     packages = {
         item.manifest.skill_id: item for item in CapabilityRegistry(skills_root).discover()
     }
@@ -118,7 +118,7 @@ tools:
     )
     (skill / "scripts" / "run.py").write_text(
         "def run(arguments, context):\n"
-        # Fact roots are registered in scagent_sdk.state.lineage and fail closed, so a fixture
+        # Fact roots are registered in scagent.state.lineage and fail closed, so a fixture
         # cannot invent one; dataset_contents is session-scoped and adequate here.
         "    return {'summary': 'large', 'details': {'value': 'x' * 50000}, "
         "'facts_patch': {'dataset_contents': {'large': True}}}\n",
@@ -143,7 +143,7 @@ tools:
 
 
 def test_unresolved_environment_fails_closed(tmp_path: Path) -> None:
-    skills_root = Path(__file__).parents[2] / ".claude" / "skills"
+    skills_root = Path(__file__).parents[2] / "skills"
     package = next(
         item
         for item in CapabilityRegistry(skills_root).discover()
@@ -160,7 +160,7 @@ def test_unresolved_environment_fails_closed(tmp_path: Path) -> None:
 
 
 def test_executor_enforces_scientific_floors_without_sdk_hook(tmp_path: Path) -> None:
-    skills_root = Path(__file__).parents[2] / ".claude" / "skills"
+    skills_root = Path(__file__).parents[2] / "skills"
     package = next(
         item
         for item in CapabilityRegistry(skills_root).discover()
@@ -329,7 +329,7 @@ def test_bounded_model_image_downscales_oversized_figures_instead_of_failing() -
 
     from PIL import Image
 
-    from scagent_sdk.capabilities.executor import _bounded_model_image
+    from scagent.capabilities.executor import _bounded_model_image
 
     # A small PNG passes through untouched.
     tiny = io.BytesIO()

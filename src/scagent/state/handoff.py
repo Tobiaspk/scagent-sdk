@@ -8,8 +8,8 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from scagent_sdk.contracts.events import SessionEvent
-from scagent_sdk.contracts.state import SessionMetadata, SessionState
+from scagent.contracts.events import SessionEvent
+from scagent.contracts.state import SessionMetadata, SessionState
 
 MAX_RESUME_CONTEXT_CHARS = 96 * 1024
 MAX_RECENT_TURNS = 4

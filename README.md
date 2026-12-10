@@ -19,23 +19,23 @@ The first run builds the compute environments and may take a while.
 
 ## Add it to your agent
 
-Use the full path to `scagent-sdk` in this checkout's `.venv`:
+Use the full path to `scagent` in this checkout's `.venv`:
 
 ```bash
 # Claude Code
-claude mcp add scagent -- /path/to/scagent-sdk/.venv/bin/scagent-sdk mcp
+claude mcp add scagent -- /path/to/scagent-sdk/.venv/bin/scagent mcp
 
 # Codex
-codex mcp add scagent -- /path/to/scagent-sdk/.venv/bin/scagent-sdk mcp
+codex mcp add scagent -- /path/to/scagent-sdk/.venv/bin/scagent mcp
 ```
 
 OpenCode (`opencode.json`):
 
 ```json
-{ "mcp": { "scagent": { "type": "local", "command": ["/path/to/scagent-sdk/.venv/bin/scagent-sdk", "mcp"] } } }
+{ "mcp": { "scagent": { "type": "local", "command": ["/path/to/scagent-sdk/.venv/bin/scagent", "mcp"] } } }
 ```
 
-Then open your agent in a project folder and ask for an analysis. `scagent-sdk serve` runs the same
+Then open your agent in a project folder and ask for an analysis. `scagent serve` runs the same
 server over HTTP at `http://127.0.0.1:8765/mcp` instead.
 
 Skills are served through the MCP skills extension, as `skill://` resources, and through the

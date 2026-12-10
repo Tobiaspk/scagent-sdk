@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from scagent_sdk.capabilities.registry import CapabilityRegistry
-from scagent_sdk.state.lineage import (
+from scagent.capabilities.registry import CapabilityRegistry
+from scagent.state.lineage import (
     IDENTITY_AXES_V1,
     LineageContractError,
     LineageNode,
@@ -31,9 +31,9 @@ from scagent_sdk.state.lineage import (
     place_node,
     reachable_from_heads,
 )
-from scagent_sdk.state.store import apply_merge_patch
+from scagent.state.store import apply_merge_patch
 
-SKILLS_ROOT = Path(__file__).parents[2] / ".claude" / "skills"
+SKILLS_ROOT = Path(__file__).parents[2] / "skills"
 SCOPES = CapabilityRegistry(SKILLS_ROOT).discover()[0].declarations.fact_scopes
 
 
@@ -123,7 +123,7 @@ def test_reference_runs_is_session_scoped_despite_nesting_a_cell_set_id() -> Non
 
 
 def test_declared_scopes_cover_every_root_sessions_recorded_before_declarations() -> None:
-    from scagent_sdk.state import legacy_v1
+    from scagent.state import legacy_v1
 
     assert {root: SCOPES.get(root) for root in legacy_v1.FACT_SCOPES} == legacy_v1.FACT_SCOPES
 

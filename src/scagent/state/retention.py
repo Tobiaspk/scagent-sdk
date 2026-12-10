@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from scagent_sdk.state.lineage import active_head, ancestry, reachable_from_heads
+from scagent.state.lineage import active_head, ancestry, reachable_from_heads
 
 
 def read_state_without_opening(session_dir: Path) -> dict[str, Any]:

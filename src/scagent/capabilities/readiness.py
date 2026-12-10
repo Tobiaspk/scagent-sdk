@@ -19,9 +19,9 @@ from concurrent.futures import TimeoutError as FutureTimeoutError
 from dataclasses import dataclass
 from typing import Any
 
-from scagent_sdk.capabilities.registry import SkillPackage
-from scagent_sdk.errors import ScagentSDKError
-from scagent_sdk.execution.broker import EnvironmentBroker
+from scagent.capabilities.registry import SkillPackage
+from scagent.errors import ScagentError
+from scagent.execution.broker import EnvironmentBroker
 
 READINESS_STATUSES = ("ready", "partial", "unavailable", "unknown")
 DEFAULT_PROBE_TIMEOUT_SECONDS = 10.0
@@ -64,7 +64,7 @@ def _environment(package: SkillPackage, broker: EnvironmentBroker | None) -> dic
         return {}
     try:
         return broker.registry.resolve(readiness.environment).build_environment()
-    except ScagentSDKError:
+    except ScagentError:
         return {}
 
 
@@ -86,7 +86,7 @@ def probe_packages(
             skill_id = package.manifest.skill_id
             try:
                 probe = package.load_readiness_probe()
-            except ScagentSDKError as exc:
+            except ScagentError as exc:
                 reports.append(
                     ReadinessReport(skill_id, "unknown", f"readiness probe is unloadable: {exc}")
                 )
@@ -192,7 +192,7 @@ def probe_environments(
     """Report whether each environment skills route to can run at all.
 
     This is a structural check — configured, interpreter present, GPU visible — not the full
-    import probe behind `scagent-sdk doctor environment`, because session start must stay fast.
+    import probe behind `scagent doctor environment`, because session start must stay fast.
     It exists so the model knows which capabilities are live on this host without testing them
     by running one.
     """
@@ -223,7 +223,7 @@ def probe_environments(
             continue
         try:
             profile = broker.registry.resolve(name)
-        except ScagentSDKError as exc:
+        except ScagentError as exc:
             reports.append(EnvironmentReadiness(name, "unavailable", str(exc), skills))
             continue
         if not profile.python.is_file():

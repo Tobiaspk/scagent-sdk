@@ -15,14 +15,14 @@ from typing import Any
 
 import pytest
 
-from scagent_sdk.state import legacy_v1
-from scagent_sdk.state.lineage import (
+from scagent.state import legacy_v1
+from scagent.state.lineage import (
     active_head,
     ancestry,
     rebuild_forest,
     resolve_node_facts,
 )
-from scagent_sdk.state.store import SessionStore, apply_merge_patch
+from scagent.state.store import SessionStore, apply_merge_patch
 
 _REFERENCE_SESSION = Path(__file__).parents[2] / "sessions" / "run_20260727T052254Z_58b435"
 

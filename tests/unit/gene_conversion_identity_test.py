@@ -14,7 +14,7 @@ from typing import Any
 
 import numpy as np
 
-_SKILLS = Path(__file__).parents[2] / ".claude" / "skills"
+_SKILLS = Path(__file__).parents[2] / "skills"
 _IDENTITY_PATH = _SKILLS / "inspect-dataset" / "scripts" / "identity.py"
 _COUNTS_PATH = _SKILLS / "single-cell-counts" / "scripts" / "counts.py"
 

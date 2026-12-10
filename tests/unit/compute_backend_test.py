@@ -11,16 +11,16 @@ from typing import Any
 
 import pytest
 
-import scagent_sdk.capabilities  # noqa: F401 - import before execution (package import cycle)
-from scagent_sdk.errors import EnvironmentProfileError
-from scagent_sdk.execution import (
+import scagent.capabilities  # noqa: F401 - import before execution (package import cycle)
+from scagent.errors import EnvironmentProfileError
+from scagent.execution import (
     EnvironmentBroker,
     EnvironmentProfile,
     EnvironmentRegistry,
     ExecutionRuntime,
 )
 
-SKILLS_ROOT = Path(__file__).parents[2] / ".claude" / "skills"
+SKILLS_ROOT = Path(__file__).parents[2] / "skills"
 BACKEND_SCRIPTS = (
     "expression-preprocessing/scripts/preprocess.py",
     "dimensionality-reduction/scripts/reduce.py",
@@ -116,7 +116,7 @@ def test_select_backend(
 
 
 def test_only_gpu_required_profiles_fail_validation_without_a_gpu() -> None:
-    from scagent_sdk.errors import CapabilityExecutionError
+    from scagent.errors import CapabilityExecutionError
 
     no_gpu = {"module_errors": {}, **_probe(0)}
     EnvironmentBroker._validate_profile(_profile(gpu_preferred=True, gpu_count=1), no_gpu)

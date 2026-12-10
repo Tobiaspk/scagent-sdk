@@ -11,15 +11,15 @@ from pathlib import Path
 
 import pytest
 
-from scagent_sdk.capabilities.executor import CapabilityExecutor
-from scagent_sdk.capabilities.registry import CapabilityRegistry
-from scagent_sdk.execution import (
+from scagent.capabilities.executor import CapabilityExecutor
+from scagent.capabilities.registry import CapabilityRegistry
+from scagent.execution import (
     EnvironmentBroker,
     EnvironmentProfile,
     EnvironmentRegistry,
     ExecutionRuntime,
 )
-from scagent_sdk.session import AnalysisSession
+from scagent.session import AnalysisSession
 
 _SLOW_SKILL = """\
 schema_version: 1

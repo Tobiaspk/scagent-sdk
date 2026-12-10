@@ -17,13 +17,13 @@ from mcp.client.extension import ClientExtension
 from mcp.shared.exceptions import MCPError
 from pydantic import TypeAdapter
 
-from scagent_sdk.capabilities.executor import CapabilityExecutor
-from scagent_sdk.capabilities.registry import CapabilityRegistry
-from scagent_sdk.server import AnalysisCatalog, build_server
-from scagent_sdk.server import app as server_app
-from scagent_sdk.session import AnalysisSession
+from scagent.capabilities.executor import CapabilityExecutor
+from scagent.capabilities.registry import CapabilityRegistry
+from scagent.server import AnalysisCatalog, build_server
+from scagent.server import app as server_app
+from scagent.session import AnalysisSession
 
-SKILLS_ROOT = Path(__file__).parents[2] / ".claude" / "skills"
+SKILLS_ROOT = Path(__file__).parents[2] / "skills"
 REGISTRY = CapabilityRegistry(SKILLS_ROOT)
 PACKAGES = REGISTRY.discover()
 ANALYSIS_TOOLS = {

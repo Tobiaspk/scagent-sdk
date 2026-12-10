@@ -28,10 +28,10 @@ changing environment behavior.
 
 ```bash
 python -m pytest
-ruff check src tests scripts .claude/skills/*/scripts
-mypy src/scagent_sdk
-scagent-sdk capability validate
-scagent-sdk doctor environment
+ruff check src tests scripts skills/*/scripts
+mypy src/scagent
+scagent capability validate
+scagent doctor environment
 ```
 
 Run the checks relevant to the change; run the complete set before finishing a scientific or

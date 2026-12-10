@@ -15,7 +15,8 @@ build/
 *.egg-info/
 sessions/
 tmp/
-scagent/
+/scagent/
+scagent_sessions/
 .env
 .agentic_peer_project.json
 

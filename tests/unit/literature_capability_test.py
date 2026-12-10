@@ -8,11 +8,11 @@ from urllib.error import HTTPError
 
 import pytest
 
-from scagent_sdk.capabilities.registry import CapabilityRegistry, SkillPackage
+from scagent.capabilities.registry import CapabilityRegistry, SkillPackage
 
 
 def _literature_package() -> SkillPackage:
-    skills_root = Path(__file__).parents[2] / ".claude" / "skills"
+    skills_root = Path(__file__).parents[2] / "skills"
     return next(
         package
         for package in CapabilityRegistry(skills_root).discover()

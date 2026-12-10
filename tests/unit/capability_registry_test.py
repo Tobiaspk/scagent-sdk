@@ -4,13 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from scagent_sdk.capabilities.manifest import CapabilityManifest, CapabilityTool
-from scagent_sdk.capabilities.registry import CapabilityRegistry
-from scagent_sdk.errors import CapabilityManifestError
+from scagent.capabilities.manifest import CapabilityManifest, CapabilityTool
+from scagent.capabilities.registry import CapabilityRegistry
+from scagent.errors import CapabilityManifestError
 
 
 def test_registry_discovers_and_loads_executable_project_skill() -> None:
-    root = Path(__file__).parents[2] / ".claude" / "skills"
+    root = Path(__file__).parents[2] / "skills"
 
     packages = CapabilityRegistry(root).discover()
 
@@ -52,7 +52,7 @@ def test_registry_discovers_and_loads_executable_project_skill() -> None:
 def test_every_transforming_tool_exposes_the_executor_owned_adoption_control() -> None:
     """The model sees this runtime-injected property despite strict raw YAML schemas."""
 
-    root = Path(__file__).parents[2] / ".claude" / "skills"
+    root = Path(__file__).parents[2] / "skills"
     transforming = [
         (package.manifest.skill_id, tool)
         for package in CapabilityRegistry(root).discover()

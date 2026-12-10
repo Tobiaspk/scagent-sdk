@@ -14,11 +14,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from scagent_sdk.capabilities.manifest import CapabilityTool
-from scagent_sdk.capabilities.registry import SkillPackage
-from scagent_sdk.capabilities.results import CapabilityContext
-from scagent_sdk.errors import CapabilityExecutionError, CapabilityInterrupted
-from scagent_sdk.execution.profile import (
+from scagent.capabilities.manifest import CapabilityTool
+from scagent.capabilities.registry import SkillPackage
+from scagent.capabilities.results import CapabilityContext
+from scagent.errors import CapabilityExecutionError, CapabilityInterrupted
+from scagent.execution.profile import (
     EnvironmentProfile,
     EnvironmentRegistry,
     ExecutionRuntime,

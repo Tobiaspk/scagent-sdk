@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from scagent_sdk.capabilities.registry import CapabilityRegistry
+from scagent.capabilities.registry import CapabilityRegistry
 
 
 def _packages() -> dict[str, object]:
-    root = Path(__file__).parents[2] / ".claude" / "skills"
+    root = Path(__file__).parents[2] / "skills"
     return {package.manifest.skill_id: package for package in CapabilityRegistry(root).discover()}
 
 
@@ -42,7 +42,7 @@ def test_preprocessing_operations_are_separate_and_ungated() -> None:
 
 
 def test_core_single_cell_transformations_record_their_selected_backend() -> None:
-    root = Path(__file__).parents[2] / ".claude" / "skills"
+    root = Path(__file__).parents[2] / "skills"
     sources = [
         root / "expression-preprocessing/scripts/preprocess.py",
         root / "dimensionality-reduction/scripts/reduce.py",
@@ -118,7 +118,7 @@ def test_final_publication_is_not_coupled_to_optional_reviews() -> None:
 def test_reclustering_does_not_erase_batch_evidence() -> None:
     source = (
         Path(__file__).parents[2]
-        / ".claude/skills/single-cell-clustering/scripts/clustering.py"
+        / "skills/single-cell-clustering/scripts/clustering.py"
     ).read_text(encoding="utf-8")
     assert '"batch": None' not in source
 
@@ -126,7 +126,7 @@ def test_reclustering_does_not_erase_batch_evidence() -> None:
 def test_representation_building_does_not_erase_batch_evidence() -> None:
     source = (
         Path(__file__).parents[2]
-        / ".claude/skills/dimensionality-reduction/scripts/reduce.py"
+        / "skills/dimensionality-reduction/scripts/reduce.py"
     ).read_text(encoding="utf-8")
     assert '"batch": None' not in source
 

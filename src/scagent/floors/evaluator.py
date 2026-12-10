@@ -11,8 +11,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from scagent_sdk.contracts.state import SessionState
-from scagent_sdk.errors import CapabilityManifestError
+from scagent.contracts.state import SessionState
+from scagent.errors import CapabilityManifestError
 
 _ABSENT: Any = object()
 

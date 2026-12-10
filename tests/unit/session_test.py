@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from scagent_sdk.errors import (
+from scagent.errors import (
     EventLogCorruptionError,
     SessionIdentityError,
     SessionNotFoundError,
 )
-from scagent_sdk.session import AnalysisSession
-from scagent_sdk.state.store import (
+from scagent.session import AnalysisSession
+from scagent.state.store import (
     SessionStore,
     apply_merge_patch,
     new_session_id,

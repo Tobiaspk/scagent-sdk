@@ -6,12 +6,12 @@ from typing import Any
 
 import pytest
 
-from scagent_sdk.capabilities.executor import _concise_capability_error
-from scagent_sdk.capabilities.registry import CapabilityRegistry
+from scagent.capabilities.executor import _concise_capability_error
+from scagent.capabilities.registry import CapabilityRegistry
 
 
 def _package() -> Any:
-    skills_root = Path(__file__).parents[2] / ".claude" / "skills"
+    skills_root = Path(__file__).parents[2] / "skills"
     return next(
         item
         for item in CapabilityRegistry(skills_root).discover()

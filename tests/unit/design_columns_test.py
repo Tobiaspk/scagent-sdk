@@ -7,13 +7,13 @@ from typing import Any
 
 import pytest
 
-from scagent_sdk.capabilities.registry import CapabilityRegistry
+from scagent.capabilities.registry import CapabilityRegistry
 
 pd = pytest.importorskip("pandas")  # the describe helpers run in the compute environment
 
 
 def _design() -> Any:
-    skills_root = Path(__file__).parents[2] / ".claude" / "skills"
+    skills_root = Path(__file__).parents[2] / "skills"
     package = next(
         package
         for package in CapabilityRegistry(skills_root).discover()

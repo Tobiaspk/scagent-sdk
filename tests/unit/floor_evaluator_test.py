@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from scagent_sdk.capabilities.registry import CapabilityRegistry, SkillDeclarations
-from scagent_sdk.contracts.state import SessionState
-from scagent_sdk.errors import CapabilityManifestError
-from scagent_sdk.floors import Floor, FloorEvaluator
-from scagent_sdk.session import AnalysisSession
+from scagent.capabilities.registry import CapabilityRegistry, SkillDeclarations
+from scagent.contracts.state import SessionState
+from scagent.errors import CapabilityManifestError
+from scagent.floors import Floor, FloorEvaluator
+from scagent.session import AnalysisSession
 
-SKILLS_ROOT = Path(__file__).parents[2] / ".claude" / "skills"
+SKILLS_ROOT = Path(__file__).parents[2] / "skills"
 EMPTY = SessionState(session_id="s", created_at="t", updated_at="t")
 EVALUATOR = FloorEvaluator(CapabilityRegistry(SKILLS_ROOT).discover()[0].declarations.floors)
 

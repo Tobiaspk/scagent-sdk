@@ -7,9 +7,9 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-from scagent_sdk.output_view import refresh_output_view
-from scagent_sdk.state.handoff import resume_context
-from scagent_sdk.state.store import SessionStore
+from scagent.output_view import refresh_output_view
+from scagent.state.handoff import resume_context
+from scagent.state.store import SessionStore
 
 
 class AnalysisSession:

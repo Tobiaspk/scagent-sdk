@@ -7,16 +7,16 @@ from typing import Any
 
 import pytest
 
-from scagent_sdk.capabilities.manifest import CapabilityManifest, CapabilityReadiness
-from scagent_sdk.capabilities.readiness import (
+from scagent.capabilities.manifest import CapabilityManifest, CapabilityReadiness
+from scagent.capabilities.readiness import (
     ReadinessReport,
     probe_packages,
     render_readiness_block,
 )
-from scagent_sdk.capabilities.registry import CapabilityRegistry
-from scagent_sdk.errors import CapabilityManifestError
+from scagent.capabilities.registry import CapabilityRegistry
+from scagent.errors import CapabilityManifestError
 
-SKILLS_ROOT = Path(__file__).parents[2] / ".claude" / "skills"
+SKILLS_ROOT = Path(__file__).parents[2] / "skills"
 
 MANIFEST = """
 schema_version: 1
@@ -303,7 +303,7 @@ def _profile(
 
 
 def test_every_environment_skills_route_to_is_reported_with_its_users() -> None:
-    from scagent_sdk.capabilities.readiness import probe_environments
+    from scagent.capabilities.readiness import probe_environments
 
     packages = CapabilityRegistry(SKILLS_ROOT).discover()
 
@@ -324,7 +324,7 @@ def test_every_environment_skills_route_to_is_reported_with_its_users() -> None:
 def test_missing_interpreter_and_absent_gpu_are_reported_as_unavailable(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from scagent_sdk.capabilities import readiness as readiness_module
+    from scagent.capabilities import readiness as readiness_module
 
     _skill(tmp_path, "def probe(environment):\n    return {}\n")
     packages = CapabilityRegistry(tmp_path).discover()
@@ -374,7 +374,7 @@ def test_missing_interpreter_and_absent_gpu_are_reported_as_unavailable(
 def test_gpu_snapshot_counts_unified_memory_devices_reporting_na_free(monkeypatch) -> None:
     # The GB10 (DGX Spark) enumerates as index 0 but reports memory.free as "[N/A]".
     # Presence must be recovered from the index row; free memory degrades to unknown.
-    from scagent_sdk.capabilities import readiness as readiness_module
+    from scagent.capabilities import readiness as readiness_module
 
     def fake_run(cmd: list[str], **_: Any) -> SimpleNamespace:
         assert "--query-gpu=index,memory.free" in cmd
@@ -385,7 +385,7 @@ def test_gpu_snapshot_counts_unified_memory_devices_reporting_na_free(monkeypatc
 
 
 def test_gpu_snapshot_parses_multiple_devices_with_free_memory(monkeypatch) -> None:
-    from scagent_sdk.capabilities import readiness as readiness_module
+    from scagent.capabilities import readiness as readiness_module
 
     def fake_run(cmd: list[str], **_: Any) -> SimpleNamespace:
         return SimpleNamespace(returncode=0, stdout="0, 81000\n1, 40000\n")
@@ -399,7 +399,7 @@ def test_present_gpu_with_unknown_free_memory_is_reported_ready(
 ) -> None:
     # A device that is present but does not expose free memory must not be blocked; the
     # min-memory gate is only meaningful when free memory is actually reported.
-    from scagent_sdk.capabilities import readiness as readiness_module
+    from scagent.capabilities import readiness as readiness_module
 
     interpreter = tmp_path / "python"
     interpreter.write_text("", encoding="utf-8")
@@ -425,7 +425,7 @@ def test_present_gpu_with_unknown_free_memory_is_reported_ready(
 
 
 def test_rendered_block_covers_environments_and_assets_in_separate_sections() -> None:
-    from scagent_sdk.capabilities.readiness import EnvironmentReadiness
+    from scagent.capabilities.readiness import EnvironmentReadiness
 
     block = render_readiness_block(
         (ReadinessReport("research-web", "partial", "TAVILY_API_KEY is not set"),),
@@ -441,7 +441,7 @@ def test_rendered_block_covers_environments_and_assets_in_separate_sections() ->
 def test_gpu_preferred_environment_is_ready_on_cpu_and_says_where_it_runs(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from scagent_sdk.capabilities import readiness as readiness_module
+    from scagent.capabilities import readiness as readiness_module
 
     interpreter = tmp_path / "python"
     interpreter.write_text("", encoding="utf-8")

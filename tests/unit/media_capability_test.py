@@ -7,13 +7,13 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from scagent_sdk.capabilities.executor import CapabilityExecutor
-from scagent_sdk.capabilities.registry import CapabilityRegistry, SkillPackage
-from scagent_sdk.session import AnalysisSession
+from scagent.capabilities.executor import CapabilityExecutor
+from scagent.capabilities.registry import CapabilityRegistry, SkillPackage
+from scagent.session import AnalysisSession
 
 
 def _media_package() -> SkillPackage:
-    skills_root = Path(__file__).parents[2] / ".claude" / "skills"
+    skills_root = Path(__file__).parents[2] / "skills"
     return next(
         package
         for package in CapabilityRegistry(skills_root).discover()
@@ -162,8 +162,8 @@ def test_dense_figure_preview_is_downscaled_and_reencoded_when_png_is_wasteful(
 
 
 def test_directive_names_every_attached_figure_and_forbids_deferring_the_reading() -> None:
-    from scagent_sdk.capabilities.executor import CapabilityExecutor as Executor
-    from scagent_sdk.capabilities.results import CapabilityResult, ModelMedia
+    from scagent.capabilities.executor import CapabilityExecutor as Executor
+    from scagent.capabilities.results import CapabilityResult, ModelMedia
 
     result = CapabilityResult(
         summary="two figures",
@@ -186,8 +186,8 @@ def test_directive_names_every_attached_figure_and_forbids_deferring_the_reading
 
 
 def test_directive_is_singular_for_one_figure() -> None:
-    from scagent_sdk.capabilities.executor import CapabilityExecutor as Executor
-    from scagent_sdk.capabilities.results import CapabilityResult, ModelMedia
+    from scagent.capabilities.executor import CapabilityExecutor as Executor
+    from scagent.capabilities.results import CapabilityResult, ModelMedia
 
     result = CapabilityResult(
         summary="one figure",
@@ -200,8 +200,8 @@ def test_directive_is_singular_for_one_figure() -> None:
 
 
 def test_no_directive_is_emitted_when_a_result_carries_no_pixels(tmp_path: Path) -> None:
-    from scagent_sdk.capabilities.executor import CapabilityExecutor as Executor
-    from scagent_sdk.capabilities.results import CapabilityContext, CapabilityResult
+    from scagent.capabilities.executor import CapabilityExecutor as Executor
+    from scagent.capabilities.results import CapabilityContext, CapabilityResult
 
     context = CapabilityContext(
         scientific_session_id="s",
@@ -218,7 +218,7 @@ def test_no_directive_is_emitted_when_a_result_carries_no_pixels(tmp_path: Path)
 
 
 def test_media_ceiling_bounds_model_context_even_when_artifacts_are_complete() -> None:
-    from scagent_sdk.capabilities.results import MODEL_MEDIA_LIMIT
+    from scagent.capabilities.results import MODEL_MEDIA_LIMIT
 
     # Complete heatmap sets stay registered on disk; only a compact decision surface belongs in
     # a tool result that will be replayed through the model context.

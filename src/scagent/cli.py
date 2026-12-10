@@ -7,36 +7,36 @@ import asyncio
 import json
 import os
 import sys
-from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
 
-from scagent_sdk.capabilities.readiness import (
+from scagent import resources
+from scagent.capabilities.readiness import (
     probe_environments,
     probe_packages,
 )
-from scagent_sdk.capabilities.registry import CapabilityRegistry
-from scagent_sdk.errors import EnvironmentProfileError, ScagentSDKError
-from scagent_sdk.execution import EnvironmentBroker, EnvironmentRegistry
-from scagent_sdk.session import AnalysisSession
-from scagent_sdk.state.retention import propose_prune, read_state_without_opening
-from scagent_sdk.state.store import SessionStore
+from scagent.capabilities.registry import CapabilityRegistry
+from scagent.errors import EnvironmentProfileError, ScagentError
+from scagent.execution import EnvironmentBroker, EnvironmentRegistry
+from scagent.session import AnalysisSession
+from scagent.state.retention import propose_prune, read_state_without_opening
+from scagent.state.store import SessionStore
 
 
 def _default_sessions_root() -> Path:
-    configured = os.environ.get("SCAGENT_SDK_SESSIONS_DIR")
+    configured = os.environ.get("SCAGENT_SESSIONS_DIR")
     return Path(configured).expanduser() if configured else Path.cwd() / "scagent_sessions"
 
 
 def _load_project_environment() -> Path | None:
-    configured = os.environ.get("SCAGENT_SDK_ENV_FILE")
+    configured = os.environ.get("SCAGENT_ENV_FILE")
     if configured:
         candidate = Path(configured).expanduser().resolve()
     else:
         project_root = Path(
-            os.environ.get("SCAGENT_SDK_PROJECT_ROOT", Path(__file__).resolve().parents[2])
+            os.environ.get("SCAGENT_PROJECT_ROOT", Path(__file__).resolve().parents[2])
         ).expanduser()
         candidate = (project_root / ".env").resolve()
     if not candidate.is_file():
@@ -46,20 +46,12 @@ def _load_project_environment() -> Path | None:
 
 
 def _default_skills_root() -> Path:
-    configured = os.environ.get("SCAGENT_SDK_SKILLS_DIR")
-    if configured:
-        return Path(configured).expanduser()
-    working_skills = Path.cwd() / ".claude" / "skills"
-    if working_skills.is_dir():
-        return working_skills
-    project_skills = Path(__file__).resolve().parents[2] / ".claude" / "skills"
-    if project_skills.is_dir():
-        return project_skills
-    return Path(str(files("scagent_sdk") / "skills"))
+    configured = os.environ.get("SCAGENT_SKILLS_DIR")
+    return Path(configured).expanduser() if configured else resources.skills_root()
 
 
 def _default_environments_file() -> Path | None:
-    configured = os.environ.get("SCAGENT_SDK_ENVIRONMENTS_FILE")
+    configured = os.environ.get("SCAGENT_ENVIRONMENTS_FILE")
     if configured:
         return Path(configured).expanduser()
     candidate = Path(__file__).resolve().parents[2] / "configs" / "environments" / "iris.toml"
@@ -213,7 +205,7 @@ def _cmd_capability_validate(args: argparse.Namespace) -> int:
 def _cmd_doctor_environment(args: argparse.Namespace) -> int:
     broker = _environment_broker(args)
     if broker is None:
-        raise ScagentSDKError("no environment profile file is configured")
+        raise ScagentError("no environment profile file is configured")
     results = broker.probe_all()
     _print_json(results)
     return 0 if all(item.get("available", True) for item in results) else 1
@@ -222,27 +214,27 @@ def _cmd_doctor_environment(args: argparse.Namespace) -> int:
 def _add_sessions_root(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--sessions-root",
-        help="session storage directory (default: $SCAGENT_SDK_SESSIONS_DIR or ./scagent_sessions)",
+        help="session storage directory (default: $SCAGENT_SESSIONS_DIR or ./scagent_sessions)",
     )
 
 
 def _add_skills_root(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--skills-root",
-        help="skill-package directory (default: $SCAGENT_SDK_SKILLS_DIR or ./.claude/skills)",
+        help="skill-package directory (default: $SCAGENT_SKILLS_DIR or ./skills)",
     )
 
 
 def _add_environments_file(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--environments-file",
-        help="logical execution environments (default: $SCAGENT_SDK_ENVIRONMENTS_FILE)",
+        help="logical execution environments (default: $SCAGENT_ENVIRONMENTS_FILE)",
     )
 
 def _build_server(args: argparse.Namespace) -> Any:
     import logging
 
-    from scagent_sdk.server import AnalysisCatalog, build_server
+    from scagent.server import AnalysisCatalog, build_server
 
     logging.basicConfig(stream=sys.stderr, level=logging.WARNING, format="scagent: %(message)s")
     logging.getLogger("scagent").setLevel(logging.INFO)
@@ -274,7 +266,7 @@ def _build_server(args: argparse.Namespace) -> Any:
 
 
 def _cmd_mcp(args: argparse.Namespace) -> int:
-    from scagent_sdk.server import serve_stdio
+    from scagent.server import serve_stdio
 
     # stdio_server points fd 1 at stderr while serving, so stray output cannot corrupt the protocol.
     server = _build_server(args)
@@ -283,7 +275,7 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
 
 
 def _cmd_serve(args: argparse.Namespace) -> int:
-    from scagent_sdk.server import serve_http
+    from scagent.server import serve_http
 
     server = _build_server(args)
     print(f"scagent MCP server at http://{args.host}:{args.port}/mcp", file=sys.stderr)
@@ -298,7 +290,7 @@ def _add_server_options(parser: argparse.ArgumentParser) -> None:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="scagent-sdk")
+    parser = argparse.ArgumentParser(prog="scagent")
     commands = parser.add_subparsers(dest="command", required=True)
 
     mcp = commands.add_parser("mcp", help="serve scagent to an MCP client over stdio")
@@ -369,7 +361,7 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         return int(args.handler(args))
-    except ScagentSDKError as exc:
+    except ScagentError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

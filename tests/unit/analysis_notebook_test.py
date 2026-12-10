@@ -18,7 +18,6 @@ import pytest
 
 _MODULE_PATH = (
     Path(__file__).parents[2]
-    / ".claude"
     / "skills"
     / "analysis-notebook"
     / "scripts"

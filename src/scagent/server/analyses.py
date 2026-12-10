@@ -13,17 +13,17 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from scagent_sdk.capabilities.executor import CapabilityExecutor
-from scagent_sdk.capabilities.readiness import EnvironmentReadiness, ReadinessReport
-from scagent_sdk.errors import ScagentSDKError
-from scagent_sdk.execution.broker import EnvironmentBroker
-from scagent_sdk.session import AnalysisSession
-from scagent_sdk.state.store import SessionStore
+from scagent.capabilities.executor import CapabilityExecutor
+from scagent.capabilities.readiness import EnvironmentReadiness, ReadinessReport
+from scagent.errors import ScagentError
+from scagent.execution.broker import EnvironmentBroker
+from scagent.session import AnalysisSession
+from scagent.state.store import SessionStore
 
 OPEN_POINTER = ".open-analysis"
 
 
-class NoOpenAnalysis(ScagentSDKError):
+class NoOpenAnalysis(ScagentError):
     """A capability was called before any analysis was started or opened."""
 
 

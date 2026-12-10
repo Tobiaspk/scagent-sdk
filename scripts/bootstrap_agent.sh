@@ -10,7 +10,7 @@ PYTHON_VERSION="$(<"$ROOT/.python-version")"
 if [[ -f "$ROOT/.env" ]]; then
     source "$ROOT/.env"
 fi
-UV_EXEC="${UV_EXEC:-${SCAGENT_SDK_UV:-uv}}"
+UV_EXEC="${UV_EXEC:-${SCAGENT_UV:-uv}}"
 
 # pass --update-lock-file to re-solve uv.lock instead of requiring it up-to-date
 LOCKED_ARGS=(--locked)
@@ -26,7 +26,7 @@ if [[ ! -x "$VENV_DIR/bin/python" ]]; then
     $UV_EXEC venv \
         --python "$PYTHON_VERSION" \
         --python-preference only-managed \
-        --prompt scagent-sdk \
+        --prompt scagent \
         "$VENV_DIR"
 fi
 

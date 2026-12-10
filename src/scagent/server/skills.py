@@ -15,7 +15,7 @@ from typing import Any
 
 import yaml
 
-from scagent_sdk.capabilities.registry import CapabilityRegistry
+from scagent.capabilities.registry import CapabilityRegistry
 
 EXTENSION = "io.modelcontextprotocol/skills"
 SCHEME = "skill://"

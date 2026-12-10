@@ -9,8 +9,8 @@ from typing import Any
 
 import yaml
 
-from scagent_sdk.errors import CapabilityManifestError
-from scagent_sdk.floors import Floor
+from scagent.errors import CapabilityManifestError
+from scagent.floors import Floor
 
 CAPABILITY_SCHEMA_VERSION = 1
 # Where a recorded fact lives. ``node`` facts describe one dataset version and travel with it when

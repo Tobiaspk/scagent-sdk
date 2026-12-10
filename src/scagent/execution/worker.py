@@ -13,7 +13,7 @@ from typing import Any
 
 
 def _load_handler(source: Path, function_name: str) -> Any:
-    spec = importlib.util.spec_from_file_location("scagent_sdk_external_skill", source)
+    spec = importlib.util.spec_from_file_location("scagent_external_skill", source)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"cannot load capability entrypoint: {source}")
     module = importlib.util.module_from_spec(spec)

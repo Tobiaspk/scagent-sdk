@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from scagent_sdk.cli import main
+from scagent.cli import main
 
 
 def test_cli_create_list_and_show(tmp_path: Path, capsys) -> None:
@@ -21,7 +21,7 @@ def test_cli_create_list_and_show(tmp_path: Path, capsys) -> None:
 
 
 def test_cli_lists_and_validates_capabilities(capsys) -> None:
-    skills_root = Path(__file__).parents[2] / ".claude" / "skills"
+    skills_root = Path(__file__).parents[2] / "skills"
 
     assert main(["capability", "list", "--skills-root", str(skills_root)]) == 0
     listing = json.loads(capsys.readouterr().out)

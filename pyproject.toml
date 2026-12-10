@@ -3,7 +3,7 @@ requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
 [project]
-name = "scagent-sdk"
+name = "scagent"
 version = "0.1.0"
 description = "Skill-driven single-cell RNA-seq analysis served to any MCP client"
 readme = "README.md"
@@ -30,14 +30,14 @@ dev = [
 ]
 
 [project.scripts]
-scagent-sdk = "scagent_sdk.cli:main"
+scagent = "scagent.cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/scagent_sdk"]
+packages = ["src/scagent"]
 
-[tool.hatch.build.targets.wheel.force-include]
-"configs" = "scagent_sdk/configs"
-".claude/skills" = "scagent_sdk/skills"
+# A built wheel also carries the skills and the compute lock (hatch_build.py). An editable install
+# reads them from the checkout, so nothing is copied into site-packages.
+[tool.hatch.build.targets.wheel.hooks.custom]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -53,4 +53,4 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-packages = ["scagent_sdk"]
+packages = ["scagent"]

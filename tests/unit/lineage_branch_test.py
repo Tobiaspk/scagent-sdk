@@ -13,21 +13,21 @@ from typing import Any
 
 import pytest
 
-from scagent_sdk.capabilities.executor import CapabilityExecutor
-from scagent_sdk.capabilities.registry import CapabilityRegistry
-from scagent_sdk.capabilities.results import capability_artifact_directory_name
-from scagent_sdk.errors import CapabilityExecutionError
-from scagent_sdk.session import AnalysisSession
-from scagent_sdk.state.lineage import (
+from scagent.capabilities.executor import CapabilityExecutor
+from scagent.capabilities.registry import CapabilityRegistry
+from scagent.capabilities.results import capability_artifact_directory_name
+from scagent.errors import CapabilityExecutionError
+from scagent.session import AnalysisSession
+from scagent.state.lineage import (
     active_head,
     ancestry,
     classify_input,
     node_scoped_roots,
     resolve_node_facts,
 )
-from scagent_sdk.state.store import apply_merge_patch
+from scagent.state.store import apply_merge_patch
 
-_SKILLS = Path(__file__).parents[2] / ".claude" / "skills"
+_SKILLS = Path(__file__).parents[2] / "skills"
 
 
 def _skill(root: Path) -> Path:

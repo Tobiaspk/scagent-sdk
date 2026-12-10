@@ -7,8 +7,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from scagent_sdk.contracts._json import ensure_jsonable, require_mapping
-from scagent_sdk.errors import CapabilityExecutionError
+from scagent.contracts._json import ensure_jsonable, require_mapping
+from scagent.errors import CapabilityExecutionError
 
 RESULT_SCHEMA_VERSION = 1
 INLINE_RESULT_LIMIT_BYTES = 48 * 1024

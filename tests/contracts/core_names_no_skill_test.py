@@ -11,16 +11,16 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from scagent_sdk.capabilities.registry import CapabilityRegistry
+from scagent.capabilities.registry import CapabilityRegistry
 
 REPO = Path(__file__).parents[2]
-SOURCE = REPO / "src" / "scagent_sdk"
+SOURCE = REPO / "src" / "scagent"
 # The vocabulary sessions were recorded in before skills declared their own facts; frozen.
 ALLOWED = {SOURCE / "state" / "legacy_v1.py"}
 
 
 def _names() -> set[str]:
-    registry = CapabilityRegistry(REPO / ".claude" / "skills")
+    registry = CapabilityRegistry(REPO / "skills")
     names = {skill.name for skill in registry.skills()}
     for package in registry.discover():
         names.update(tool.name for tool in package.manifest.tools)
@@ -48,7 +48,7 @@ def test_no_skill_or_tool_name_appears_in_the_core() -> None:
 def test_every_name_the_instructions_mention_exists() -> None:
     """The server instructions may name tools and skills, but only ones that exist."""
 
-    from scagent_sdk.server.app import _analysis_tools, base_instructions
+    from scagent.server.app import _analysis_tools, base_instructions
 
     known = _names() | {tool.name for tool in _analysis_tools([])}
     arguments = {"resolved_input", "adopt_untracked", "branch_from"}

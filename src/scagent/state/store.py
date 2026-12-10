@@ -15,20 +15,20 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from scagent_sdk.contracts.events import SessionEvent, utc_now
-from scagent_sdk.contracts.state import (
+from scagent.contracts.events import SessionEvent, utc_now
+from scagent.contracts.state import (
     SESSION_STATE_SCHEMA_VERSION,
     SessionMetadata,
     SessionState,
 )
-from scagent_sdk.errors import (
+from scagent.errors import (
     EventLogCorruptionError,
     SessionFormatError,
     SessionIdentityError,
     SessionNotFoundError,
 )
-from scagent_sdk.state import legacy_v1
-from scagent_sdk.state.lineage import (
+from scagent.state import legacy_v1
+from scagent.state.lineage import (
     active_head,
     rebuild_forest,
     resolve_node_facts,

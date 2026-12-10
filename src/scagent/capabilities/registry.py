@@ -11,10 +11,10 @@ from typing import Any, cast
 
 import yaml
 
-from scagent_sdk.capabilities.manifest import CapabilityManifest, CapabilityTool
-from scagent_sdk.errors import CapabilityManifestError
-from scagent_sdk.floors import Floor
-from scagent_sdk.state.lineage import CORE_FACT_SCOPES
+from scagent.capabilities.manifest import CapabilityManifest, CapabilityTool
+from scagent.errors import CapabilityManifestError
+from scagent.floors import Floor
+from scagent.state.lineage import CORE_FACT_SCOPES
 
 CapabilityHandler = Callable[..., Any]
 

@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from scagent_sdk.state import legacy_v1
+from scagent.state import legacy_v1
 
 # --- identity signature (D1) ---------------------------------------------------------------
 

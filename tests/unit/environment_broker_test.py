@@ -5,19 +5,19 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from scagent_sdk.capabilities.executor import CapabilityExecutor
-from scagent_sdk.capabilities.registry import CapabilityRegistry
-from scagent_sdk.execution import (
+from scagent.capabilities.executor import CapabilityExecutor
+from scagent.capabilities.registry import CapabilityRegistry
+from scagent.execution import (
     EnvironmentBroker,
     EnvironmentProfile,
     EnvironmentRegistry,
     ExecutionRuntime,
 )
-from scagent_sdk.session import AnalysisSession
+from scagent.session import AnalysisSession
 
 
 def test_environment_broker_executes_handler_in_declared_python(tmp_path: Path) -> None:
-    skills_root = Path(__file__).parents[2] / ".claude" / "skills"
+    skills_root = Path(__file__).parents[2] / "skills"
     package = next(
         item
         for item in CapabilityRegistry(skills_root).discover()
@@ -178,7 +178,7 @@ def test_run_worker_streams_progress_and_captures_output(tmp_path: Path) -> None
 
 
 def test_select_gpu_devices_prefers_most_free_memory() -> None:
-    from scagent_sdk.execution.broker import EnvironmentBroker
+    from scagent.execution.broker import EnvironmentBroker
 
     memory = [
         {"device": 0, "free_mb": 1024},
@@ -191,14 +191,14 @@ def test_select_gpu_devices_prefers_most_free_memory() -> None:
 
 
 def test_select_gpu_devices_is_deterministic_on_ties() -> None:
-    from scagent_sdk.execution.broker import EnvironmentBroker
+    from scagent.execution.broker import EnvironmentBroker
 
     memory = [{"device": 3, "free_mb": 500}, {"device": 1, "free_mb": 500}]
     assert EnvironmentBroker.select_gpu_devices(memory, 1) == [1]
 
 
 def test_select_gpu_devices_returns_empty_without_measurement() -> None:
-    from scagent_sdk.execution.broker import EnvironmentBroker
+    from scagent.execution.broker import EnvironmentBroker
 
     assert EnvironmentBroker.select_gpu_devices([], 1) == []
     assert EnvironmentBroker.select_gpu_devices([{"device": 0, "free_mb": 10}], 0) == []

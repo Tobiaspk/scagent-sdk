@@ -4,11 +4,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from scagent_sdk.capabilities.registry import CapabilityRegistry
+from scagent.capabilities.registry import CapabilityRegistry
 
 
 def _handlers() -> tuple[Any, Any]:
-    skills_root = Path(__file__).parents[2] / ".claude" / "skills"
+    skills_root = Path(__file__).parents[2] / "skills"
     package = next(
         item
         for item in CapabilityRegistry(skills_root).discover()
@@ -70,7 +70,7 @@ def _context(handler: Any, tmp_path: Path, dataset: Path) -> Any:
 
 
 def test_cellbender_manifest_is_strict_and_gpu_routed() -> None:
-    skills_root = Path(__file__).parents[2] / ".claude" / "skills"
+    skills_root = Path(__file__).parents[2] / "skills"
     package = next(
         item
         for item in CapabilityRegistry(skills_root).discover()

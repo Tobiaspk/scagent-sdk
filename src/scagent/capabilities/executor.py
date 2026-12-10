@@ -20,9 +20,9 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from scagent_sdk.capabilities.manifest import CapabilityTool
-from scagent_sdk.capabilities.registry import SkillPackage
-from scagent_sdk.capabilities.results import (
+from scagent.capabilities.manifest import CapabilityTool
+from scagent.capabilities.registry import SkillPackage
+from scagent.capabilities.results import (
     INLINE_RESULT_LIMIT_BYTES,
     MODEL_MEDIA_LIMIT_BYTES,
     MODEL_MEDIA_TOTAL_BYTES,
@@ -30,13 +30,13 @@ from scagent_sdk.capabilities.results import (
     CapabilityResult,
     capability_artifact_directory_name,
 )
-from scagent_sdk.contracts.state import SessionState
-from scagent_sdk.errors import CapabilityExecutionError, CapabilityInterrupted
-from scagent_sdk.execution.broker import EnvironmentBroker
-from scagent_sdk.floors import FloorEvaluator
-from scagent_sdk.session import AnalysisSession
-from scagent_sdk.state import legacy_v1
-from scagent_sdk.state.lineage import (
+from scagent.contracts.state import SessionState
+from scagent.errors import CapabilityExecutionError, CapabilityInterrupted
+from scagent.execution.broker import EnvironmentBroker
+from scagent.floors import FloorEvaluator
+from scagent.session import AnalysisSession
+from scagent.state import legacy_v1
+from scagent.state.lineage import (
     LineageContractError,
     LineageNode,
     active_head,
@@ -56,7 +56,7 @@ from scagent_sdk.state.lineage import (
     resolve_node_reference,
     with_prepared_path,
 )
-from scagent_sdk.state.store import apply_merge_patch
+from scagent.state.store import apply_merge_patch
 
 _EXCEPTION_LINE = re.compile(r"^[A-Za-z_][\w.]*(?:Error|Exception|Warning):\s+(.*)$")
 # Which argument carries the matrix a tool reads, and which suffix marks the matrix it writes.

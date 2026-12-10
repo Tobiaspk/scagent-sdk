@@ -23,7 +23,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [[ -f "$ROOT/.env" ]]; then
     source "$ROOT/.env"
 fi
-PIXI_EXEC="${PIXI_EXEC:-${SCAGENT_SDK_PIXI:-pixi}}"
+PIXI_EXEC="${PIXI_EXEC:-${SCAGENT_PIXI:-pixi}}"
 PIXI_MANIFEST="${PIXI_MANIFEST:-$ROOT/pixi.toml}"
 PIXI_SCAGENT="${PIXI_SCAGENT:?set PIXI_SCAGENT in .env to the pixi storage root (see .env.example)}"
 
