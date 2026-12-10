@@ -1,0 +1,11 @@
+{
+  "name": "scagent",
+  "owner": { "name": "scagent contributors" },
+  "plugins": [
+    {
+      "name": "scagent",
+      "source": "./plugins/claude-code",
+      "description": "Single-cell RNA-seq analysis with versioned, deterministic steps and a durable record of every analysis"
+    }
+  ]
+}

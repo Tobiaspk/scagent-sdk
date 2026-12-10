@@ -139,7 +139,7 @@ def _check(config: HostConfig, say: Callable[[str], None]) -> int:
     if failed:
         say(f"{failed} capability check(s) failed; see above. Rerun scagent setup after fixing.")
         return 1
-    say("Ready. Add scagent to your agent, for example: claude mcp add scagent -- scagent mcp")
+    say("Ready. Restart your agent, or reconnect its scagent server, to use these environments.")
     return 0
 
 

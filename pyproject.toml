@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "scagent"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Skill-driven single-cell RNA-seq analysis served to any MCP client"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -31,6 +31,9 @@ dev = [
 
 [project.scripts]
 scagent = "scagent.cli:main"
+
+[tool.hatch.version]
+path = "src/scagent/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/scagent"]

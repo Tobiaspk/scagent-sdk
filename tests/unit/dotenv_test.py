@@ -34,3 +34,18 @@ def test_dotenv_defaults_to_the_scagent_home(
     _load_environment_files()
 
     assert os.environ["HOME_TEST_KEY"] == "from-home"
+
+
+def test_a_blank_or_unfilled_client_option_does_not_hide_the_file_value(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("TAVILY_API_KEY=from-file\nOTHER_KEY=from-file\n", encoding="utf-8")
+    monkeypatch.setenv("SCAGENT_ENV_FILE", str(env_file))
+    monkeypatch.setenv("TAVILY_API_KEY", "${user_config.tavily_api_key}")
+    monkeypatch.setenv("OTHER_KEY", "")
+
+    _load_environment_files()
+
+    assert os.environ["TAVILY_API_KEY"] == "from-file"
+    assert os.environ["OTHER_KEY"] == "from-file"

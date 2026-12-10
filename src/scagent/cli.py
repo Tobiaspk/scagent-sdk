@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 from scagent import home, resources
 from scagent.capabilities.readiness import (
@@ -34,7 +34,9 @@ def _default_sessions_root() -> Path:
 def _load_environment_files() -> None:
     """Secrets such as TAVILY_API_KEY: $SCAGENT_ENV_FILE, else ~/.scagent/.env, else a checkout's.
 
-    Variables already set in the environment always win.
+    Variables already set in the environment win, except empty or unfilled ones: an MCP client
+    passes ``""`` or a literal ``${user_config.tavily_api_key}`` for an option the user left blank,
+    and that must not hide the value in the file.
     """
 
     configured = os.environ.get("SCAGENT_ENV_FILE")
@@ -43,8 +45,13 @@ def _load_environment_files() -> None:
     if not configured and checkout is not None:
         candidates.append(checkout / ".env")
     for candidate in candidates:
-        if candidate.is_file():
-            load_dotenv(candidate, override=False)
+        if not candidate.is_file():
+            continue
+        for key in dotenv_values(candidate):
+            value = os.environ.get(key)
+            if value is not None and (not value.strip() or value.startswith("${")):
+                del os.environ[key]
+        load_dotenv(candidate, override=False)
 
 
 def _default_skills_root() -> Path:
