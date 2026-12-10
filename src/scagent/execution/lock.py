@@ -23,6 +23,9 @@ from scagent.errors import EnvironmentProfileError
 class PixiLock:
     path: Path
     environments: dict[str, dict[str, Any]]
+    # Lock platform name -> conda subdir. A named platform (``linux-64-cuda-13-1``) carries
+    # extra virtual packages but installs on its subdir (``linux-64``).
+    subdirs: dict[str, str]
 
     @classmethod
     def read(cls, path: Path) -> PixiLock:
@@ -35,17 +38,27 @@ class PixiLock:
         environments = raw.get("environments") if isinstance(raw, dict) else None
         if not isinstance(environments, dict):
             raise EnvironmentProfileError(f"{path} lists no environments")
-        return cls(path, {str(name): value or {} for name, value in environments.items()})
+        subdirs = {}
+        for item in raw.get("platforms") or []:
+            if isinstance(item, dict) and item.get("name"):
+                subdirs[str(item["name"])] = str(item.get("subdir") or item["name"])
+        environments_by_name = {str(name): value or {} for name, value in environments.items()}
+        return cls(path, environments_by_name, subdirs)
+
+    def _packages(self, environment: str) -> dict[str, list[Any]]:
+        """Locked packages per conda subdir (``linux-64``, ``osx-arm64``)."""
+
+        packages = self.environments.get(environment, {}).get("packages") or {}
+        return {self.subdirs.get(name, name): items for name, items in packages.items() if items}
 
     def platforms(self, environment: str) -> tuple[str, ...]:
-        packages = self.environments.get(environment, {}).get("packages") or {}
-        return tuple(sorted(name for name, items in packages.items() if items))
+        return tuple(sorted(self._packages(environment)))
 
     def entry_hash(self, environment: str, platform: str) -> str:
         """A short, stable hash of everything this lock pins for one environment on one platform."""
 
         entry = self.environments.get(environment)
-        packages = (entry or {}).get("packages") or {}
+        packages = self._packages(environment)
         if platform not in packages:
             raise EnvironmentProfileError(
                 f"{self.path.name} has no {environment!r} environment for {platform}"

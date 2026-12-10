@@ -28,6 +28,19 @@ probe_modules = ["torch", "cellbender"]
 [runtimes.cellbender.environment]
 MPLBACKEND = "Agg"
 
+[runtimes.cpu]
+# The same single-cell stack without CUDA: Macs, and machines without an NVIDIA GPU.
+gpu_probe = "torch"
+probe_timeout_seconds = 180
+# torch first: its wheel can load the system libstdc++ before the environment's own, which is the
+# failure the preload below prevents, and the check should catch it.
+probe_modules = ["torch", "numpy", "anndata", "scanpy"]
+
+[runtimes.cpu.environment]
+MPLBACKEND = "Agg"
+# On Linux the environment's libstdc++ must win over an older system one (macOS ignores this).
+LD_PRELOAD = "{prefix}/lib/libstdc++.so.6"
+
 [runtimes.diffxpy]
 gpu_probe = "torch"
 probe_timeout_seconds = 180
@@ -41,7 +54,7 @@ CUDA_VISIBLE_DEVICES = ""
 # Single-cell steps use a GPU with enough free memory when one is usable, and otherwise run the
 # same steps on CPU (Scanpy instead of rapids-singlecell; scVI on CPU).
 [capabilities.gpu-singlecell]
-runtimes = ["rapids"]
+runtimes = ["rapids", "cpu"]
 timeout_seconds = 7200
 gpu_preferred = true
 gpu_count = 1
@@ -59,12 +72,12 @@ rsc.pp.highly_variable_genes(adata, n_top_genes=8)
 """
 
 [capabilities.anndata-io]
-runtimes = ["rapids"]
+runtimes = ["rapids", "cpu"]
 timeout_seconds = 7200
 modules = ["anndata"]
 
 [capabilities.scvi]
-runtimes = ["rapids"]
+runtimes = ["rapids", "cpu"]
 timeout_seconds = 14400
 gpu_preferred = true
 gpu_count = 1
@@ -72,13 +85,13 @@ min_gpu_memory_mb = 8192
 modules = ["anndata", "scanpy", "scvi"]
 
 [capabilities.celltypist]
-runtimes = ["rapids"]
+runtimes = ["rapids", "cpu"]
 timeout_seconds = 7200
 modules = ["anndata", "scanpy", "celltypist"]
 
 # SCimilarity runs its encoder and kNN search on CPU (use_gpu=False), so it needs no GPU.
 [capabilities.scimilarity]
-runtimes = ["rapids"]
+runtimes = ["rapids", "cpu"]
 timeout_seconds = 7200
 modules = ["anndata", "scanpy", "scimilarity"]
 

@@ -21,7 +21,7 @@ built from an identical lock entry instead of rebuilding them. Never run Pixi ag
 The locks are authoritative:
 
 - `uv.lock` and `.python-version` own the Python 3.12 control plane;
-- `compute/pixi.toml` and `compute/pixi.lock` own the RAPIDS, CellBender, and diffxpy runtimes;
+- `compute/pixi.toml` and `compute/pixi.lock` own the RAPIDS, CPU, CellBender, and diffxpy runtimes;
   `compute/environments.toml` says which capability runs in which runtime.
 
 Use uv, never bare pip, for control-plane changes. Use Pixi manifest/lock changes, never manual

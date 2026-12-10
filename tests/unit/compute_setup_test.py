@@ -98,6 +98,18 @@ def test_a_gpu_machine_runs_single_cell_steps_on_rapids(tmp_path: Path) -> None:
     assert registry.resolve("cellbender").gpu_required
 
 
+def test_a_cpu_machine_runs_single_cell_steps_without_gpu_modules(tmp_path: Path) -> None:
+    registry = host.definitions().registry(_built(tmp_path, "cpu"))
+    profile = registry.resolve("gpu-singlecell")
+
+    assert profile.runtime.name == "cpu"
+    assert not profile.gpu_preferred and not profile.uses_gpu
+    assert "rapids_singlecell" not in profile.required_modules
+    assert registry.resolve("scvi").gpu_count == 0
+    with pytest.raises(EnvironmentProfileError, match="with CUDA"):
+        registry.resolve("cellbender")
+
+
 def test_a_capability_without_a_built_runtime_says_how_to_get_it(tmp_path: Path) -> None:
     registry = host.definitions().registry(_built(tmp_path, "diffxpy"))
 
@@ -126,12 +138,32 @@ def test_a_cuda_machine_builds_every_runtime(tmp_path: Path) -> None:
     assert all(runtime.folder.parent == tmp_path for runtime in planned.runtimes)
 
 
-def test_without_cuda_nothing_that_needs_it_is_built(tmp_path: Path) -> None:
+def test_without_cuda_single_cell_steps_get_the_cpu_runtime(tmp_path: Path) -> None:
     planned = plan(host.definitions(), host.lock(), CPU_HOST, tmp_path)
 
-    names = {runtime.name for runtime in planned.runtimes}
-    assert "rapids" not in names and "cellbender" not in names
+    assert {runtime.name for runtime in planned.runtimes} == {"cpu", "diffxpy"}
     assert "needs CUDA" in planned.skipped["cellbender"]
+    assert set(planned.skipped) == {"cellbender"}
+
+
+def test_a_mac_gets_the_cpu_runtime_and_is_told_what_it_cannot_run(tmp_path: Path) -> None:
+    planned = plan(host.definitions(), host.lock(), Machine("osx-arm64", cuda=False), tmp_path)
+
+    assert [runtime.name for runtime in planned.runtimes] == ["cpu"]
+    assert "not available for osx-arm64" in planned.skipped["diffxpy"]
+
+
+def test_a_gpu_machine_does_not_also_build_the_cpu_runtime(tmp_path: Path) -> None:
+    planned = plan(host.definitions(), host.lock(), GPU_HOST, tmp_path)
+
+    assert "cpu" not in {runtime.name for runtime in planned.runtimes}
+
+
+def test_named_lock_platforms_install_on_their_subdir() -> None:
+    lock = host.lock()
+
+    assert lock.platforms("rapids") == ("linux-64",)
+    assert set(lock.platforms("cpu")) == {"linux-64", "linux-aarch64", "osx-arm64"}
 
 
 def test_a_built_runtime_is_not_rebuilt(tmp_path: Path) -> None:
