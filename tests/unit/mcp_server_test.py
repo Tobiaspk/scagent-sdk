@@ -1,80 +1,150 @@
-"""scagent's MCP server, driven by a real MCP client over in-memory streams."""
+"""scagent's MCP server, driven by a real MCP client connected in process."""
 
 from __future__ import annotations
 
+import asyncio
 import json
+import threading
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
 import anyio
-from mcp.client.session import ClientSession
-from mcp.shared.memory import create_connected_server_and_client_session
+import mcp_types as types
+import pytest
+from mcp import Client
+from mcp.client.extension import ClientExtension
+from mcp.shared.exceptions import MCPError
+from pydantic import TypeAdapter
 
+from scagent_sdk.capabilities.executor import CapabilityExecutor
 from scagent_sdk.capabilities.registry import CapabilityRegistry
 from scagent_sdk.server import AnalysisCatalog, build_server
-from scagent_sdk.server.app import ANALYSIS_TOOLS
+from scagent_sdk.server import app as server_app
 from scagent_sdk.session import AnalysisSession
 
 SKILLS_ROOT = Path(__file__).parents[2] / ".claude" / "skills"
 REGISTRY = CapabilityRegistry(SKILLS_ROOT)
 PACKAGES = REGISTRY.discover()
+ANALYSIS_TOOLS = {
+    "start_analysis",
+    "list_analyses",
+    "open_analysis",
+    "get_analysis_state",
+    "read_skill",
+    "get_execution",
+    "describe_host",
+}
 
 
-def _run(sessions_root: Path, body: Callable[[ClientSession], Awaitable[Any]]) -> Any:
+class TasksDeclared(ClientExtension):
+    identifier = "io.modelcontextprotocol/tasks"
+
+
+class _Params(types.RequestParams):
+    task_id: str | None = None
+    uri: str | None = None
+    name: str | None = None
+    arguments: dict[str, Any] | None = None
+
+
+class _Request(types.Request):
+    params: _Params | None = None
+
+
+def _run(
+    sessions_root: Path,
+    body: Callable[[Client], Awaitable[Any]],
+    *,
+    tasks: bool = False,
+) -> Any:
     server = build_server(REGISTRY, AnalysisCatalog(sessions_root), packages=PACKAGES)
 
     async def main() -> Any:
-        async with create_connected_server_and_client_session(server) as client:
+        extensions = [TasksDeclared()] if tasks else []
+        async with Client(server, extensions=extensions) as client:
             return await body(client)
 
     return anyio.run(main)
+
+
+async def _send(client: Client, method: str, **params: Any) -> dict[str, Any]:
+    """A raw request, answered as JSON (task results are not in the SDK's 2026 types)."""
+
+    return await client.session.send_request(
+        _Request(method=method, params=_Params(**params)), TypeAdapter(dict[str, Any])
+    )
 
 
 def _text(result: Any) -> str:
     return "\n".join(block.text for block in result.content if block.type == "text")
 
 
+def _only_session(sessions: Path) -> AnalysisSession:
+    (session_dir,) = [path for path in sessions.iterdir() if path.is_dir()]
+    return AnalysisSession.resume(sessions, session_dir.name)
+
+
+def _slow_execute(seconds: float, *, record: list[str] | None = None) -> Any:
+    """Stand-in for the executor: reports one progress line from a thread, then fails slowly."""
+
+    async def execute(self, package, tool, arguments, *, progress=None, execution_id=None):  # type: ignore[no-untyped-def]
+        if record is not None:
+            record.append(tool.name)
+        if progress is not None:
+            worker = threading.Thread(target=progress, args=("Epoch 3/10: 30%|###",))
+            worker.start()
+            worker.join()
+        await asyncio.sleep(seconds)
+        return {"content": [{"type": "text", "text": f"{tool.name} stopped"}], "is_error": True}
+
+    return execute
+
+
 def test_every_capability_and_analysis_tool_is_listed_once(tmp_path: Path) -> None:
-    async def body(client: ClientSession) -> Any:
+    async def body(client: Client) -> Any:
         return await client.list_tools()
 
     listed = [tool.name for tool in _run(tmp_path, body).tools]
     capabilities = [tool.name for package in PACKAGES for tool in package.manifest.tools]
 
     assert len(listed) == len(set(listed))
-    assert set(listed) == set(capabilities) | {tool.name for tool in ANALYSIS_TOOLS}
+    assert set(listed) == set(capabilities) | ANALYSIS_TOOLS
 
 
-def test_instructions_name_skills_and_make_no_false_floor_claims(tmp_path: Path) -> None:
-    server = build_server(REGISTRY, AnalysisCatalog(tmp_path), packages=PACKAGES)
-    instructions = server.instructions or ""
+def test_instructions_fit_claude_codes_limit_and_make_no_false_floor_claims(
+    tmp_path: Path,
+) -> None:
+    async def body(client: Client) -> Any:
+        return client.instructions
 
+    instructions = _run(tmp_path, body) or ""
+
+    assert len(instructions) < 4096
     assert "get_analysis_state" in instructions
-    assert "- single-cell-qc" in instructions
+    assert "describe_host" in instructions
     assert "floor-gated" not in instructions
-    assert "hooks" not in instructions
 
 
 def test_capability_before_any_analysis_is_refused_with_next_step(tmp_path: Path) -> None:
-    async def body(client: ClientSession) -> Any:
+    async def body(client: Client) -> Any:
         return await client.call_tool("inspect_dataset", {"path": str(tmp_path / "x.h5ad")})
 
     result = _run(tmp_path / "sessions", body)
 
-    assert result.isError
+    assert result.is_error
     assert "start_analysis" in _text(result)
 
 
 def test_open_analysis_survives_a_restart(tmp_path: Path) -> None:
     sessions = tmp_path / "sessions"
 
-    async def start(client: ClientSession) -> Any:
+    async def start(client: Client) -> Any:
         return await client.call_tool("start_analysis", {"title": "PBMC"})
 
     started = json.loads(_text(_run(sessions, start)))
 
-    async def listing(client: ClientSession) -> Any:
+    async def listing(client: Client) -> Any:
         return await client.call_tool("list_analyses", {})
 
     analyses = json.loads(_text(_run(sessions, listing)))["analyses"]
@@ -82,11 +152,11 @@ def test_open_analysis_survives_a_restart(tmp_path: Path) -> None:
         analyses[0] | {"analysis_id": started["analysis_id"], "title": "PBMC", "open": True}
     ]
 
-    async def state(client: ClientSession) -> Any:
+    async def state(client: Client) -> Any:
         return await client.call_tool("get_analysis_state", {})
 
     restored = _run(sessions, state)
-    assert not restored.isError
+    assert not restored.is_error
     assert started["analysis_id"] in _text(restored)
 
 
@@ -95,7 +165,7 @@ def test_capability_call_is_executed_and_committed(tmp_path: Path) -> None:
     dataset = tmp_path / "sample.h5ad"
     dataset.write_bytes(b"\x89HDF\r\n\x1a\n" + b"data")
 
-    async def body(client: ClientSession) -> Any:
+    async def body(client: Client) -> Any:
         await client.call_tool("start_analysis", {"title": "inspect"})
         return await client.call_tool(
             "inspect_dataset", {"path": str(dataset), "hash_mode": "full"}
@@ -103,10 +173,9 @@ def test_capability_call_is_executed_and_committed(tmp_path: Path) -> None:
 
     result = _run(sessions, body)
 
-    assert not result.isError, _text(result)
+    assert not result.is_error, _text(result)
     envelope = json.loads(result.content[0].text)
-    (session_dir,) = [path for path in sessions.iterdir() if path.is_dir()]
-    session = AnalysisSession.resume(sessions, session_dir.name)
+    session = _only_session(sessions)
     assert session.store.state.facts["dataset"]["format"]["byte_signature"] == "hdf5"
     assert envelope["scagent_execution_id"] in session.store.state.artifacts
     kinds = [event.kind for event in session.store.events()]
@@ -116,7 +185,7 @@ def test_capability_call_is_executed_and_committed(tmp_path: Path) -> None:
 def test_declared_floor_refuses_the_call_and_commits_nothing(tmp_path: Path) -> None:
     sessions = tmp_path / "sessions"
 
-    async def body(client: ClientSession) -> Any:
+    async def body(client: Client) -> Any:
         await client.call_tool("start_analysis", {"title": "floors"})
         return await client.call_tool(
             "remove_ambient_background", {"path": str(tmp_path / "raw_feature_bc_matrix.h5")}
@@ -124,55 +193,138 @@ def test_declared_floor_refuses_the_call_and_commits_nothing(tmp_path: Path) -> 
 
     result = _run(sessions, body)
 
-    assert result.isError
+    assert result.is_error
     assert "scientific floor denied execution" in _text(result)
-    (session_dir,) = [path for path in sessions.iterdir() if path.is_dir()]
-    session = AnalysisSession.resume(sessions, session_dir.name)
-    assert session.store.state.artifacts == {}
+    assert _only_session(sessions).store.state.artifacts == {}
 
 
-def test_read_skill_reads_guidance_and_stays_inside_the_skill(tmp_path: Path) -> None:
-    async def body(client: ClientSession) -> Any:
-        return (
-            await client.call_tool("read_skill", {"skill": "single-cell-qc"}),
-            await client.call_tool(
-                "read_skill", {"skill": "single-cell-qc", "path": "../cluster-qc/SKILL.md"}
-            ),
-            await client.call_tool("read_skill", {"skill": "no-such-skill"}),
+def test_skills_are_served_three_ways_from_the_same_files(tmp_path: Path) -> None:
+    async def body(client: Client) -> Any:
+        listed = await _send(client, "skills/list")
+        got = await _send(client, "skills/get", uri="skill://single-cell-qc/SKILL.md")
+        resources = await client.list_resources()
+        read = await client.read_resource("skill://single-cell-qc/SKILL.md")
+        tool = await client.call_tool("read_skill", {"skill": "single-cell-qc"})
+        escape = await client.call_tool(
+            "read_skill", {"skill": "single-cell-qc", "path": "../cluster-qc/SKILL.md"}
+        )
+        script = await client.call_tool(
+            "read_skill", {"skill": "single-cell-qc", "path": "scripts/qc.py"}
+        )
+        return listed, got, resources, read, tool, escape, script
+
+    listed, got, resources, read, tool, escape, script = _run(tmp_path, body)
+
+    names = {entry["frontmatter"]["name"] for entry in listed["skills"]}
+    assert names == {skill.name for skill in REGISTRY.skills()}
+    assert got["skill"]["uri"] == "skill://single-cell-qc/SKILL.md"
+    assert all(item["digest"].startswith("sha256:") for item in got["skill"]["resources"])
+    uris = {str(resource.uri) for resource in resources.resources}
+    assert "skill://single-cell-qc/SKILL.md" in uris
+    assert not any("/scripts/" in uri for uri in uris)
+    on_disk = (SKILLS_ROOT / "single-cell-qc" / "SKILL.md").read_text(encoding="utf-8")
+    assert read.contents[0].text == on_disk
+    assert _text(tool) == on_disk
+    assert escape.is_error
+    assert script.is_error
+
+
+def test_fast_call_with_tasks_declared_is_answered_directly(tmp_path: Path) -> None:
+    dataset = tmp_path / "sample.h5ad"
+    dataset.write_bytes(b"\x89HDF\r\n\x1a\n" + b"data")
+
+    async def body(client: Client) -> Any:
+        await client.call_tool("start_analysis", {"title": "fast"})
+        return await _send(
+            client, "tools/call", name="inspect_dataset", arguments={"path": str(dataset)}
         )
 
-    guidance, escape, unknown = _run(tmp_path, body)
+    answer = _run(tmp_path / "sessions", body, tasks=True)
 
-    assert not guidance.isError
-    assert "name: single-cell-qc" in _text(guidance)
-    assert escape.isError
-    assert unknown.isError
-    assert "single-cell-qc" in _text(unknown)
+    assert answer.get("resultType", "complete") == "complete"
+    assert answer["content"][0]["type"] == "text"
 
 
-def test_worker_progress_reaches_the_client_as_mcp_progress(tmp_path: Path, monkeypatch) -> None:
-    import threading
+def test_slow_call_becomes_a_task_whose_end_is_the_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(CapabilityExecutor, "execute", _slow_execute(0.6))
+    monkeypatch.setattr(server_app, "TASK_WAIT_SECONDS", 0.1)
 
-    from scagent_sdk.capabilities.executor import CapabilityExecutor
+    async def body(client: Client) -> Any:
+        await client.call_tool("start_analysis", {"title": "tasks"})
+        made = await _send(client, "tools/call", name="train_scvi_latent", arguments={})
+        first = await _send(client, "tasks/get", task_id=made["taskId"])
+        await anyio.sleep(0.8)
+        last = await _send(client, "tasks/get", task_id=made["taskId"])
+        return made, first, last
 
-    async def execute(self, package, tool, arguments, *, progress=None):  # type: ignore[no-untyped-def]
-        # The broker calls progress from a reader thread, not the event loop.
-        worker = threading.Thread(target=progress, args=("Epoch 3/10: 30%|###",))
-        worker.start()
-        worker.join()
-        await anyio.sleep(0.05)
-        return {"content": [{"type": "text", "text": "stopped"}], "is_error": True}
+    made, first, last = _run(tmp_path / "sessions", body, tasks=True)
 
-    monkeypatch.setattr(CapabilityExecutor, "execute", execute)
-    received: list[str | None] = []
+    assert made["resultType"] == "task"
+    assert made["status"] == "working"
+    assert first["status"] == "working"
+    assert first["statusMessage"].startswith("Epoch 3/10")
+    assert last["status"] == "completed"
+    assert last["result"]["isError"] is True
+    assert last["result"]["content"][0]["text"] == "train_scvi_latent stopped"
+
+
+def test_tasks_methods_require_the_extension(tmp_path: Path) -> None:
+    async def body(client: Client) -> Any:
+        with pytest.raises(MCPError) as raised:
+            await _send(client, "tasks/get", task_id="anything")
+        return raised.value
+
+    error = _run(tmp_path, body)
+
+    assert error.error.code == -32021
+
+
+def test_without_tasks_a_slow_call_returns_a_handle_to_follow(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(CapabilityExecutor, "execute", _slow_execute(0.6))
+    monkeypatch.setattr(server_app, "INLINE_WAIT_SECONDS", 0.1)
+    progress: list[str | None] = []
 
     async def on_progress(value: float, total: float | None, message: str | None) -> None:
-        received.append(message)
+        progress.append(message)
 
-    async def body(client: ClientSession) -> Any:
-        await client.call_tool("start_analysis", {"title": "progress"})
-        return await client.call_tool("train_scvi_latent", {}, progress_callback=on_progress)
+    async def body(client: Client) -> Any:
+        await client.call_tool("start_analysis", {"title": "handle"})
+        first = await client.call_tool("train_scvi_latent", {}, progress_callback=on_progress)
+        handle = json.loads(_text(first))
+        final = await client.call_tool(
+            "get_execution", {"execution_id": handle["execution_id"], "wait_seconds": 5}
+        )
+        return handle, final
 
-    _run(tmp_path / "sessions", body)
+    handle, final = _run(tmp_path / "sessions", body)
 
-    assert received == ["Epoch 3/10: 30%|###"]
+    assert handle["status"] == "running"
+    assert handle["latest"].startswith("Epoch 3/10")
+    assert progress == ["Epoch 3/10: 30%|###"]
+    assert final.is_error
+    assert _text(final) == "train_scvi_latent stopped"
+
+
+def test_version_changing_calls_cannot_overlap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started: list[str] = []
+    monkeypatch.setattr(CapabilityExecutor, "execute", _slow_execute(0.6, record=started))
+    monkeypatch.setattr(server_app, "INLINE_WAIT_SECONDS", 0.1)
+
+    async def body(client: Client) -> Any:
+        await client.call_tool("start_analysis", {"title": "overlap"})
+        await client.call_tool("train_scvi_latent", {})
+        blocked = await client.call_tool("compute_single_cell_pca", {})
+        await client.call_tool("compute_single_cell_pca", {"branch_from": "some-version"})
+        return blocked
+
+    blocked = _run(tmp_path / "sessions", body)
+
+    assert blocked.is_error
+    assert "train_scvi_latent is still running" in _text(blocked)
+    assert started == ["train_scvi_latent", "compute_single_cell_pca"]

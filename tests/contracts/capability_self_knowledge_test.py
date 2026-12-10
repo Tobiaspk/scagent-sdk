@@ -10,8 +10,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from scagent_sdk.capabilities.registry import CapabilityRegistry
-from scagent_sdk.server import AnalysisCatalog
-from scagent_sdk.server.app import base_instructions, render_instructions
+from scagent_sdk.server.app import base_instructions
+from scagent_sdk.server.skills import SkillCatalog
 
 ROOT = Path(__file__).parents[2]
 SKILLS_ROOT = ROOT / ".claude" / "skills"
@@ -19,17 +19,13 @@ SKILLS_ROOT = ROOT / ".claude" / "skills"
 ASSET_DEPENDENT_SKILLS = {"celltypist-annotation", "scimilarity-annotation"}
 
 
-def test_server_instructions_name_every_executable_skill(tmp_path: Path) -> None:
-    prompt = render_instructions(CapabilityRegistry(SKILLS_ROOT), AnalysisCatalog(tmp_path))
+def test_every_executable_skill_is_declared_to_the_model() -> None:
+    """Skills reach the model through the skills extension and read_skill, not a hand list."""
+
+    declared = set(SkillCatalog(CapabilityRegistry(SKILLS_ROOT)).names())
     packages = CapabilityRegistry(SKILLS_ROOT).discover()
 
-    unnamed = sorted(
-        package.manifest.skill_id
-        for package in packages
-        if package.manifest.skill_id not in prompt
-    )
-
-    assert unnamed == []
+    assert {package.manifest.skill_id for package in packages} <= declared
 
 
 def test_asset_dependent_skills_declare_a_readiness_probe() -> None:
@@ -47,5 +43,5 @@ def test_asset_dependent_skills_declare_a_readiness_probe() -> None:
 def test_base_instructions_forbid_discovering_capabilities_by_searching_the_host() -> None:
     prompt = base_instructions()
 
-    assert "never search the filesystem" in prompt
-    assert "host\ninventory below" in prompt
+    assert "never search the filesystem" in prompt.lower()
+    assert "describe_host" in prompt

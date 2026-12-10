@@ -38,4 +38,10 @@ OpenCode (`opencode.json`):
 Then open your agent in a project folder and ask for an analysis. `scagent-sdk serve` runs the same
 server over HTTP at `http://127.0.0.1:8765/mcp` instead.
 
+Skills are served through the MCP skills extension, as `skill://` resources, and through the
+`read_skill` tool, so every client can read them. A slow step (scVI, CellBender) comes back as an
+MCP task to clients that support tasks, such as Claude Code; other clients get an execution id to
+follow with `get_execution`. `SCAGENT_TASK_WAIT_SECONDS` (default 5) and
+`SCAGENT_INLINE_WAIT_SECONDS` (default 45) set how long a call is waited on first.
+
 Optional: put `TAVILY_API_KEY` in `.env` (see `.env.example`) to enable web research.

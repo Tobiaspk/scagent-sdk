@@ -240,7 +240,12 @@ def _add_environments_file(parser: argparse.ArgumentParser) -> None:
     )
 
 def _build_server(args: argparse.Namespace) -> Any:
+    import logging
+
     from scagent_sdk.server import AnalysisCatalog, build_server
+
+    logging.basicConfig(stream=sys.stderr, level=logging.WARNING, format="scagent: %(message)s")
+    logging.getLogger("scagent").setLevel(logging.INFO)
 
     try:
         broker = _environment_broker(args)
@@ -271,14 +276,9 @@ def _build_server(args: argparse.Namespace) -> Any:
 def _cmd_mcp(args: argparse.Namespace) -> int:
     from scagent_sdk.server import serve_stdio
 
-    # stdout is the MCP channel. Keep a private copy of it for the protocol and point fd 1 at
-    # stderr, so nothing else (a skill's print, a library warning, a child process) can corrupt it.
-    protocol_fd = os.dup(1)
-    os.dup2(2, 1)
-    sys.stdout = sys.stderr
-    protocol = os.fdopen(protocol_fd, "w", encoding="utf-8", buffering=1)
+    # stdio_server points fd 1 at stderr while serving, so stray output cannot corrupt the protocol.
     server = _build_server(args)
-    asyncio.run(serve_stdio(server, stdout=protocol))
+    asyncio.run(serve_stdio(server))
     return 0
 
 

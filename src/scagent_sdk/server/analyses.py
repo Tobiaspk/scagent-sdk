@@ -71,6 +71,10 @@ class AnalysisCatalog:
         return session
 
     def open(self, analysis_id: str) -> AnalysisSession:
+        if self._session is not None and self._session.session_id == analysis_id:
+            # Already open: re-activating would re-run pending recovery, which would quarantine
+            # the staging directory of a step that is still running.
+            return self._session
         session = AnalysisSession.resume(self.sessions_root, analysis_id)
         self._activate(session)
         return session

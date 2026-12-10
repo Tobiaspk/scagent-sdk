@@ -315,8 +315,9 @@ class CapabilityExecutor:
         arguments: dict[str, Any],
         *,
         progress: Callable[[str], None] | None = None,
+        execution_id: str | None = None,
     ) -> dict[str, Any]:
-        execution_id = str(uuid4())
+        execution_id = execution_id or str(uuid4())
         staging_dir = self.pending_root / execution_id
         staging_dir.mkdir()
         # Decide the committed artifact directory up front so a skill can record a correct path to
