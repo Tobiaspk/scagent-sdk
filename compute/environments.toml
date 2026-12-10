@@ -1,0 +1,98 @@
+# The compute environments scagent's skills run in, the same on every machine.
+#
+# A runtime is one Pixi environment from pixi.toml. A capability is what a skill's tool names as its
+# `environment`: it runs in the first of its runtimes that is built on this machine. `scagent setup`
+# builds, for every capability, the first runtime this machine can run, and records where it is in
+# ~/.scagent/config.toml.
+schema_version = 3
+
+[runtimes.rapids]
+# Built only where CUDA is available; without it, capabilities fall through to their next runtime.
+requires_cuda = true
+gpu_probe = "cupy"
+probe_timeout_seconds = 180
+probe_modules = ["torch", "numpy", "rapids_singlecell", "cupy", "scvi"]
+
+[runtimes.rapids.environment]
+SCAGENT_GPU = "1"
+MPLBACKEND = "Agg"
+CUDA_HOME = "{prefix}"
+LD_PRELOAD = "{prefix}/lib/libstdc++.so.6:{prefix}/lib/libnvJitLink.so.13"
+
+[runtimes.cellbender]
+requires_cuda = true
+gpu_probe = "torch"
+probe_timeout_seconds = 300
+probe_modules = ["torch", "cellbender"]
+
+[runtimes.cellbender.environment]
+MPLBACKEND = "Agg"
+
+[runtimes.diffxpy]
+gpu_probe = "torch"
+probe_timeout_seconds = 180
+probe_modules = ["numpy", "diffxpy"]
+
+[runtimes.diffxpy.environment]
+MPLBACKEND = "Agg"
+TF_CPP_MIN_LOG_LEVEL = "3"
+CUDA_VISIBLE_DEVICES = ""
+
+# Single-cell steps use a GPU with enough free memory when one is usable, and otherwise run the
+# same steps on CPU (Scanpy instead of rapids-singlecell; scVI on CPU).
+[capabilities.gpu-singlecell]
+runtimes = ["rapids"]
+timeout_seconds = 7200
+gpu_preferred = true
+gpu_count = 1
+min_gpu_memory_mb = 4096
+modules = ["anndata", "scanpy", "sklearn"]
+gpu_modules = ["rapids_singlecell", "cupy"]
+# rapids-singlecell 0.15.2's own kernels are built for sm_80 only: they run on A100/A40/L40S but
+# fail on H100/H200 (sm_90). Run one real kernel so such GPUs fall back to CPU instead of failing.
+gpu_check = """
+import numpy as np, scipy.sparse as sp, anndata as ad, rapids_singlecell as rsc
+adata = ad.AnnData(sp.random(64, 32, density=0.3, format="csr", dtype=np.float32, random_state=0))
+rsc.get.anndata_to_GPU(adata)
+rsc.pp.normalize_total(adata)
+rsc.pp.highly_variable_genes(adata, n_top_genes=8)
+"""
+
+[capabilities.anndata-io]
+runtimes = ["rapids"]
+timeout_seconds = 7200
+modules = ["anndata"]
+
+[capabilities.scvi]
+runtimes = ["rapids"]
+timeout_seconds = 14400
+gpu_preferred = true
+gpu_count = 1
+min_gpu_memory_mb = 8192
+modules = ["anndata", "scanpy", "scvi"]
+
+[capabilities.celltypist]
+runtimes = ["rapids"]
+timeout_seconds = 7200
+modules = ["anndata", "scanpy", "celltypist"]
+
+# SCimilarity runs its encoder and kNN search on CPU (use_gpu=False), so it needs no GPU.
+[capabilities.scimilarity]
+runtimes = ["rapids"]
+timeout_seconds = 7200
+modules = ["anndata", "scanpy", "scimilarity"]
+
+[capabilities.cellbender]
+runtimes = ["cellbender"]
+timeout_seconds = 21600
+gpu_required = true
+gpu_count = 1
+min_gpu_memory_mb = 8192
+modules = ["cellbender", "torch", "h5py", "numpy", "scipy", "matplotlib"]
+
+# Gene-level differential expression with diffxpy, kept in its own runtime because it pins an old
+# TensorFlow and NumPy stack.
+[capabilities.diffxpy]
+runtimes = ["diffxpy"]
+timeout_seconds = 7200
+modules = ["diffxpy", "numpy"]

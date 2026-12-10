@@ -1,7 +1,5 @@
 .venv/
 .venv.legacy-conda*/
-.agent-env.stamp
-.compute-env.stamp
 .pixi/
 __pycache__/
 *.py[cod]
@@ -28,7 +26,3 @@ scagent_sessions/
 docs/
 design/
 claude_update.md
-scripts/*
-!scripts/bootstrap_agent.sh
-!scripts/bootstrap_compute.sh
-!scripts/validate_compute_runtime.py

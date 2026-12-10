@@ -6,9 +6,10 @@ import hashlib
 import json
 import os
 import shutil
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import tomli
 
@@ -251,12 +252,18 @@ class EnvironmentRegistry:
         *,
         runtimes: dict[str, ExecutionRuntime] | None = None,
         source: Path | None = None,
+        unavailable: dict[str, str] | None = None,
+        notes: dict[str, str] | None = None,
     ):
         self._profiles = profiles
         self._runtimes = runtimes or {
             profile.runtime.name: profile.runtime for profile in profiles.values()
         }
         self.source = source
+        # Capabilities this machine cannot run, with the reason, so readiness can say why.
+        self.unavailable = dict(unavailable or {})
+        # Per-capability remarks worth showing beside its status, such as an outdated build.
+        self.notes = dict(notes or {})
 
     @classmethod
     def empty(cls) -> EnvironmentRegistry:
@@ -271,12 +278,7 @@ class EnvironmentRegistry:
             raise EnvironmentProfileError(f"environment profile file not found: {source}") from exc
         except tomli.TOMLDecodeError as exc:
             raise EnvironmentProfileError(f"invalid environment TOML {source}: {exc}") from exc
-        # Repository profiles name paths relative to ${SCAGENT_PROJECT_ROOT}.
-        if source.parent.name == "environments" and source.parent.parent.name == "configs":
-            os.environ.setdefault("SCAGENT_PROJECT_ROOT", str(source.parents[2]))
         schema_version = int(raw.get("schema_version", 1))
-        if schema_version == 1:
-            return cls._from_v1(raw, source)
         if schema_version != ENVIRONMENT_SCHEMA_VERSION:
             raise EnvironmentProfileError(
                 f"unsupported environment schema version: {schema_version}"
@@ -348,40 +350,12 @@ class EnvironmentRegistry:
             profiles[name] = profile
         return cls(profiles, runtimes=runtimes, source=source)
 
-    @classmethod
-    def _from_v1(cls, raw: dict[str, Any], source: Path) -> EnvironmentRegistry:
-        environments = _mapping(raw.get("environments"), name="environments")
-        profiles: dict[str, EnvironmentProfile] = {}
-        runtimes: dict[str, ExecutionRuntime] = {}
-        for name, value in environments.items():
-            data = _mapping(value, name=f"environment {name!r}")
-            python = data.get("python")
-            if not isinstance(python, str) or not python.strip():
-                raise EnvironmentProfileError(f"environment {name!r} needs python")
-            runtime = ExecutionRuntime(name=f"legacy-{name}", python=_resolve_executable(python))
-            gpu_required = bool(data.get("gpu_required", False))
-            profile = EnvironmentProfile(
-                name=name,
-                runtime=runtime,
-                timeout_seconds=int(data.get("timeout_seconds", 3600)),
-                gpu_required=gpu_required,
-                gpu_count=1 if gpu_required else 0,
-                environment=_string_mapping(
-                    data.get("environment", {}), name=f"environment {name!r}.environment"
-                ),
-                required_modules=_string_tuple(
-                    data.get("required_modules"), name=f"environment {name!r}.required_modules"
-                ),
-            )
-            profile.validate()
-            profiles[name] = profile
-            runtimes[runtime.name] = runtime
-        return cls(profiles, runtimes=runtimes, source=source)
-
     def resolve(self, name: str) -> EnvironmentProfile:
         try:
             return self._profiles[name]
         except KeyError as exc:
+            if name in self.unavailable:
+                raise EnvironmentProfileError(self.unavailable[name]) from exc
             source = f" in {self.source}" if self.source else ""
             raise EnvironmentProfileError(
                 f"logical environment {name!r} is not configured{source}"
@@ -392,3 +366,195 @@ class EnvironmentRegistry:
 
     def runtimes(self) -> tuple[ExecutionRuntime, ...]:
         return tuple(self._runtimes[name] for name in sorted(self._runtimes))
+
+
+# --- definitions shipped with scagent, resolved against what this machine has built -------------
+
+DEFINITIONS_SCHEMA_VERSION = 3
+
+
+@dataclass(frozen=True)
+class RuntimeDefinition:
+    """A Pixi environment scagent knows how to build and run in."""
+
+    name: str
+    # Built with CUDA: only where CUDA is available, and the only kind that can use the GPU.
+    cuda: bool = False
+    gpu_probe: str = "cupy"
+    probe_timeout_seconds: int = 120
+    probe_modules: tuple[str, ...] = ()
+    environment: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class CapabilityDefinition:
+    """A logical environment skills route tools to, and the runtimes that can serve it."""
+
+    name: str
+    runtimes: tuple[str, ...]
+    timeout_seconds: int = 3600
+    gpu_required: bool = False
+    gpu_preferred: bool = False
+    gpu_count: int = 0
+    min_gpu_memory_mb: int = 0
+    modules: tuple[str, ...] = ()
+    # Needed only when the capability runs on the GPU backend.
+    gpu_modules: tuple[str, ...] = ()
+    gpu_check: str = ""
+    environment: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ComputeDefinitions:
+    runtimes: dict[str, RuntimeDefinition]
+    capabilities: dict[str, CapabilityDefinition]
+    source: Path
+
+    @classmethod
+    def read(cls, path: Path) -> ComputeDefinitions:
+        source = path.expanduser().resolve()
+        try:
+            raw = tomli.loads(source.read_text(encoding="utf-8"))
+        except FileNotFoundError as exc:
+            raise EnvironmentProfileError(f"compute definitions not found: {source}") from exc
+        except tomli.TOMLDecodeError as exc:
+            raise EnvironmentProfileError(f"invalid compute definitions {source}: {exc}") from exc
+        if int(raw.get("schema_version", 0)) != DEFINITIONS_SCHEMA_VERSION:
+            raise EnvironmentProfileError(f"{source}: unsupported schema_version")
+        runtimes: dict[str, RuntimeDefinition] = {}
+        for name, value in _mapping(raw.get("runtimes"), name="runtimes").items():
+            data = _mapping(value, name=f"runtime {name!r}")
+            runtime = RuntimeDefinition(
+                name=name,
+                cuda=bool(data.get("requires_cuda", False)),
+                gpu_probe=str(data.get("gpu_probe", "cupy")),
+                probe_timeout_seconds=int(data.get("probe_timeout_seconds", 120)),
+                probe_modules=_string_tuple(
+                    data.get("probe_modules"), name=f"runtime {name!r}.probe_modules"
+                ),
+                environment=_string_mapping(
+                    data.get("environment", {}), name=f"runtime {name!r}.environment"
+                ),
+            )
+            if runtime.gpu_probe not in {"cupy", "torch"}:
+                raise EnvironmentProfileError(f"runtime {name!r}: gpu_probe must be cupy or torch")
+            runtimes[name] = runtime
+        capabilities: dict[str, CapabilityDefinition] = {}
+        for name, value in _mapping(raw.get("capabilities"), name="capabilities").items():
+            data = _mapping(value, name=f"capability {name!r}")
+            choices = _string_tuple(data.get("runtimes"), name=f"capability {name!r}.runtimes")
+            unknown = [choice for choice in choices if choice not in runtimes]
+            if not choices or unknown:
+                raise EnvironmentProfileError(
+                    f"capability {name!r} must list known runtimes (unknown: {unknown})"
+                )
+            gpu_required = bool(data.get("gpu_required", False))
+            gpu_preferred = bool(data.get("gpu_preferred", False))
+            capabilities[name] = CapabilityDefinition(
+                name=name,
+                runtimes=choices,
+                timeout_seconds=int(data.get("timeout_seconds", 3600)),
+                gpu_required=gpu_required,
+                gpu_preferred=gpu_preferred,
+                gpu_count=int(data.get("gpu_count", 1 if gpu_required or gpu_preferred else 0)),
+                min_gpu_memory_mb=int(data.get("min_gpu_memory_mb", 0)),
+                modules=_string_tuple(data.get("modules"), name=f"capability {name!r}.modules"),
+                gpu_modules=_string_tuple(
+                    data.get("gpu_modules"), name=f"capability {name!r}.gpu_modules"
+                ),
+                gpu_check=str(data.get("gpu_check", "")),
+                environment=_string_mapping(
+                    data.get("environment", {}), name=f"capability {name!r}.environment"
+                ),
+            )
+        return cls(runtimes, capabilities, source)
+
+    def runtime_for(self, capability: str, available: set[str]) -> RuntimeDefinition | None:
+        """The first runtime the capability can use among those available, if any."""
+
+        definition = self.capabilities[capability]
+        for name in definition.runtimes:
+            runtime = self.runtimes[name]
+            if name in available and (runtime.cuda or not definition.gpu_required):
+                return runtime
+        return None
+
+    def registry(
+        self,
+        built: Mapping[str, BuiltRuntimeLike],
+        *,
+        environment: dict[str, str] | None = None,
+        current_hashes: dict[str, str] | None = None,
+    ) -> EnvironmentRegistry:
+        """Profiles for the capabilities this machine can run, given its built runtimes."""
+
+        runtimes: dict[str, ExecutionRuntime] = {}
+        outdated: set[str] = set()
+        for name, record in built.items():
+            definition = self.runtimes.get(name)
+            if definition is None:
+                continue
+            runtimes[name] = ExecutionRuntime(
+                name=name,
+                python=record.prefix / "bin" / "python",
+                prefix=record.prefix,
+                environment=dict(definition.environment),
+                probe_modules=definition.probe_modules,
+                gpu_probe=definition.gpu_probe,
+                probe_timeout_seconds=definition.probe_timeout_seconds,
+                provenance_files=(record.manifest, record.lock),
+            )
+            wanted = (current_hashes or {}).get(name)
+            if wanted is not None and wanted != record.lock_hash:
+                outdated.add(name)
+        profiles: dict[str, EnvironmentProfile] = {}
+        notes: dict[str, str] = {}
+        unavailable: dict[str, str] = {}
+        for name, capability in self.capabilities.items():
+            chosen = self.runtime_for(name, set(runtimes))
+            if chosen is None:
+                needs = " or ".join(capability.runtimes)
+                gpu = " with CUDA" if capability.gpu_required else ""
+                unavailable[name] = (
+                    f"needs the {needs} runtime{gpu}, which is not built on this machine; "
+                    "the user can run `scagent setup`"
+                )
+                continue
+            on_gpu = chosen.cuda
+            if chosen.name in outdated:
+                notes[name] = (
+                    f"{chosen.name} was built for another scagent release; run scagent setup"
+                )
+            profiles[name] = EnvironmentProfile(
+                name=name,
+                runtime=runtimes[chosen.name],
+                timeout_seconds=capability.timeout_seconds,
+                gpu_required=capability.gpu_required,
+                gpu_preferred=capability.gpu_preferred and on_gpu,
+                gpu_count=capability.gpu_count if on_gpu else 0,
+                min_gpu_memory_mb=capability.min_gpu_memory_mb if on_gpu else 0,
+                environment={**(environment or {}), **capability.environment},
+                required_modules=capability.modules + (capability.gpu_modules if on_gpu else ()),
+                gpu_check=capability.gpu_check if on_gpu else "",
+            )
+        return EnvironmentRegistry(
+            profiles,
+            runtimes=runtimes,
+            source=self.source,
+            unavailable=unavailable,
+            notes=notes,
+        )
+
+
+class BuiltRuntimeLike(Protocol):
+    @property
+    def prefix(self) -> Path: ...
+
+    @property
+    def manifest(self) -> Path: ...
+
+    @property
+    def lock(self) -> Path: ...
+
+    @property
+    def lock_hash(self) -> str: ...

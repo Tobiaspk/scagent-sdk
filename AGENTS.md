@@ -4,31 +4,35 @@ Operational instructions for coding agents working in this repository.
 
 ## Environment
 
-For normal Iris work, activate from the repository root before any Python, tests, or CLI command:
+From the repository root, the control plane is one uv environment:
 
 ```bash
-source setup_gpu.sh
+uv sync --all-extras          # .venv with scagent installed in editable mode
+source .venv/bin/activate
+scagent setup --site iris     # once per machine, and after a compute lock change
 ```
 
-This synchronizes the locked uv control plane and locked Pixi compute runtimes, then activates only
-the uv environment. It is safe to source repeatedly. For agent-only work after the environment has
-already been bootstrapped, `source .venv/bin/activate` is sufficient.
+`scagent setup` builds the compute runtimes this machine needs with Pixi, each in its own folder
+named after its lock entry (default `~/.scagent/envs`, choose with `--envs-dir`), and records them
+in `~/.scagent/config.toml`. On Iris, `--adopt <pixi envs folder>` registers runtimes already
+built from an identical lock entry instead of rebuilding them. Never run Pixi against a shared
+`.pixi` folder from a worktree.
 
 The locks are authoritative:
 
 - `uv.lock` and `.python-version` own the Python 3.12 control plane;
-- `pixi.toml` and `pixi.lock` own RAPIDS, CellBender, and diffxpy compute runtimes.
+- `compute/pixi.toml` and `compute/pixi.lock` own the RAPIDS, CellBender, and diffxpy runtimes;
+  `compute/environments.toml` says which capability runs in which runtime.
 
 Use uv, never bare pip, for control-plane changes. Use Pixi manifest/lock changes, never manual
-pip/Conda mutation, for compute dependencies. Scientific packages execute through
-`configs/environments/iris.toml`, not inside the agent venv. Read `docs/environments.md` before
-changing environment behavior.
+pip/Conda mutation, for compute dependencies. Scientific packages execute in those runtimes, never
+inside the control-plane venv.
 
 ## Checks
 
 ```bash
 python -m pytest
-ruff check src tests scripts skills/*/scripts
+ruff check src tests skills/*/scripts
 mypy src/scagent
 scagent capability validate
 scagent doctor environment
@@ -39,11 +43,12 @@ environment behavior change.
 
 ## Architecture constraints
 
-- This project must run without `/data1/peerd/ibrahih3/cs_agent` and without the legacy
-  `scagent` package installed.
-- Do not import, subclass, or shell into `scagent`. Reimplement intentional scientific
-  capabilities inside focused skills using standard libraries.
-- The scientific session is authoritative. Model-runtime sessions are replaceable bindings.
+- This project must run without `/data1/peerd/ibrahih3/cs_agent`. Its legacy package is also
+  named `scagent`: never import, subclass, vendor, or shell into it. Reimplement intentional
+  scientific capabilities inside focused skills using standard libraries.
+- The core (`src/scagent`) names no skill or tool. Skills declare their tools, facts, floors, and
+  output aliases in `capability.yaml`; a contract test enforces this.
+- The scientific session is authoritative; any MCP client can continue it.
 - Persist state changes as events first; `state.json` is a replayable materialized view.
 - Floors are state predicates, not tool-order pipelines.
 - Scientific skill code belongs with the skill; do not grow a central biology or tools

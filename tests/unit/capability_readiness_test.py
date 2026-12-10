@@ -272,6 +272,8 @@ def test_scimilarity_probe_reports_unconfigured_and_absent_paths(
 
 def _environment_broker(profiles: dict[str, Any]) -> Any:
     class Registry:
+        notes: dict[str, str] = {}
+
         @staticmethod
         def resolve(name: str) -> Any:
             if name not in profiles:

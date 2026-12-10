@@ -1,7 +1,7 @@
-"""Put the skills and the compute lock inside built wheels, but not editable installs.
+"""Put the skills and the compute definitions inside built wheels, but not editable installs.
 
-An installed scagent must carry the skills it serves and the exact lock its compute environments
-are built from. In an editable install those files are read from the checkout instead; copying
+An installed scagent must carry the skills it serves and the exact definitions and lock its
+compute environments are built from. In an editable install those files are read from the checkout instead; copying
 them into site-packages would shadow the source package.
 """
 
@@ -13,8 +13,7 @@ from hatchling.builders.hooks.plugin.interface import BuildHookInterface
 
 PACKAGED = {
     "skills": "scagent/skills",
-    "pixi.toml": "scagent/compute/pixi.toml",
-    "pixi.lock": "scagent/compute/pixi.lock",
+    "compute": "scagent/compute",
 }
 
 

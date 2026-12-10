@@ -118,29 +118,6 @@ required_modules = ["pathlib"]
     assert first.runtime.fingerprint != before
 
 
-def test_registry_reads_legacy_v1_profiles(tmp_path: Path) -> None:
-    config = tmp_path / "legacy.toml"
-    config.write_text(
-        f'''schema_version = 1
-[environments.legacy]
-python = "{sys.executable}"
-gpu_required = false
-required_modules = ["json"]
-[environments.legacy.environment]
-MARKER = "legacy"
-''',
-        encoding="utf-8",
-    )
-
-    profile = EnvironmentRegistry.from_path(config).resolve("legacy")
-
-    assert profile.runtime.name == "legacy-legacy"
-    assert profile.build_environment()["MARKER"] == "legacy"
-
-
-# --- GPU pinning -------------------------------------------------------------
-
-
 def test_forward_progress_keeps_bar_lines_and_drops_chatter() -> None:
     seen: list[str] = []
     # An ANSI-wrapped tqdm/Lightning epoch bar is surfaced, stripped of escape codes.

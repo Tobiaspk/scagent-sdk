@@ -1,4 +1,4 @@
-# scagent-sdk
+# scagent
 
 Skill-driven single-cell RNA-seq analysis, served as an MCP server so you can use it from the agent
 you already have: Claude Code, Codex, OpenCode, or any other MCP client.
@@ -12,10 +12,14 @@ every artifact and figure, so work can be traced and continued from any conversa
 ```bash
 git clone git@github.com:hussenmi/scagent-sdk.git
 cd scagent-sdk
-source setup_gpu.sh
+uv sync
+.venv/bin/scagent setup
 ```
 
-The first run builds the compute environments and may take a while.
+`scagent setup` builds the compute environments this machine needs with [Pixi](https://pixi.sh)
+(RAPIDS where CUDA is available) in `~/.scagent/envs`, checks each one, and records them in
+`~/.scagent/config.toml`. They take several GB; `--envs-dir` puts them elsewhere. Run it again
+after upgrading: environments whose lock entry did not change are reused.
 
 ## Add it to your agent
 
@@ -44,4 +48,4 @@ MCP task to clients that support tasks, such as Claude Code; other clients get a
 follow with `get_execution`. `SCAGENT_TASK_WAIT_SECONDS` (default 5) and
 `SCAGENT_INLINE_WAIT_SECONDS` (default 45) set how long a call is waited on first.
 
-Optional: put `TAVILY_API_KEY` in `.env` (see `.env.example`) to enable web research.
+Optional: put `TAVILY_API_KEY` in `~/.scagent/.env` (see `.env.example`) to enable web research.

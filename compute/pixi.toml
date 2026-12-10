@@ -6,8 +6,8 @@ platforms = [
     { name = "linux-64-cuda-13-1", platform = "linux-64", cuda = "13.1", glibc = "2.28" },
 ]
 
-# This workspace owns scientific compute runtimes only. The Claude SDK, terminal,
-# state store, media, and web stack remain in the uv-managed agent .venv.
+# The scientific compute runtimes. `scagent setup` builds each one from pixi.lock into its own
+# folder; environments.toml says what each provides. The MCP server itself needs none of this.
 
 [feature.rapids]
 # RAPIDS publishes overlapping package names across rapidsai, nvidia, and
@@ -52,9 +52,6 @@ MPLBACKEND = "Agg"
 CUDA_HOME = "$CONDA_PREFIX"
 LD_PRELOAD = "$CONDA_PREFIX/lib/libstdc++.so.6:$CONDA_PREFIX/lib/libnvJitLink.so.13"
 
-[feature.rapids.tasks]
-check = "python scripts/validate_compute_runtime.py rapids"
-
 [feature.cellbender]
 platforms = ["linux-64"]
 
@@ -67,9 +64,6 @@ cellbender = "==0.3.2"
 
 [feature.cellbender.activation.env]
 MPLBACKEND = "Agg"
-
-[feature.cellbender.tasks]
-check = "python scripts/validate_compute_runtime.py cellbender"
 
 [feature.diffxpy]
 platforms = ["linux-64"]
@@ -94,9 +88,6 @@ patsy = "==0.5.6"
 MPLBACKEND = "Agg"
 TF_CPP_MIN_LOG_LEVEL = "3"
 CUDA_VISIBLE_DEVICES = ""
-
-[feature.diffxpy.tasks]
-check = "python scripts/validate_compute_runtime.py diffxpy"
 
 [environments]
 rapids = { features = ["rapids"], no-default-feature = true }

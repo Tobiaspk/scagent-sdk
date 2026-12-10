@@ -16,7 +16,7 @@ from __future__ import annotations
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from scagent.capabilities.registry import SkillPackage
@@ -205,6 +205,7 @@ def probe_environments(
         return ()
     gpu_count, gpu_free_mb = _gpu_snapshot()
     reports: list[EnvironmentReadiness] = []
+    notes_for: dict[str, str] = {}
     for name in sorted(users):
         skills = tuple(sorted(users[name]))
         if name == "current":
@@ -226,6 +227,8 @@ def probe_environments(
         except ScagentError as exc:
             reports.append(EnvironmentReadiness(name, "unavailable", str(exc), skills))
             continue
+        if note := broker.registry.notes.get(name):
+            notes_for[name] = note
         if not profile.python.is_file():
             reports.append(
                 EnvironmentReadiness(
@@ -271,7 +274,12 @@ def probe_environments(
                 name, "ready", f"{gpu_count} GPU(s), {free}; {modules}", skills
             )
         )
-    return tuple(reports)
+    return tuple(
+        replace(report, summary=f"{report.summary} ({notes_for[report.name]})")
+        if report.name in notes_for
+        else report
+        for report in reports
+    )
 
 
 def render_readiness_block(

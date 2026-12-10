@@ -164,7 +164,10 @@ def host_summary(catalog: AnalysisCatalog) -> str:
             if env.status != "ready"
         )
     else:
-        lines.append("- No compute environments are configured; only in-process tools can run.")
+        lines.append(
+            "- Compute environments are not set up on this machine, so only in-process tools can "
+            "run. The user can set them up by running `scagent setup` in a terminal."
+        )
     lines.extend(
         f"- {report.skill_id}: {report.status.upper()}: {report.summary}"
         for report in catalog.readiness

@@ -12,14 +12,15 @@ from typing import Any
 
 from dotenv import load_dotenv
 
-from scagent import resources
+from scagent import home, resources
 from scagent.capabilities.readiness import (
     probe_environments,
     probe_packages,
 )
 from scagent.capabilities.registry import CapabilityRegistry
 from scagent.errors import EnvironmentProfileError, ScagentError
-from scagent.execution import EnvironmentBroker, EnvironmentRegistry
+from scagent.execution import EnvironmentBroker, EnvironmentRegistry, host
+from scagent.home import HostConfig
 from scagent.session import AnalysisSession
 from scagent.state.retention import propose_prune, read_state_without_opening
 from scagent.state.store import SessionStore
@@ -30,32 +31,25 @@ def _default_sessions_root() -> Path:
     return Path(configured).expanduser() if configured else Path.cwd() / "scagent_sessions"
 
 
-def _load_project_environment() -> Path | None:
+def _load_environment_files() -> None:
+    """Secrets such as TAVILY_API_KEY: $SCAGENT_ENV_FILE, else ~/.scagent/.env, else a checkout's.
+
+    Variables already set in the environment always win.
+    """
+
     configured = os.environ.get("SCAGENT_ENV_FILE")
-    if configured:
-        candidate = Path(configured).expanduser().resolve()
-    else:
-        project_root = Path(
-            os.environ.get("SCAGENT_PROJECT_ROOT", Path(__file__).resolve().parents[2])
-        ).expanduser()
-        candidate = (project_root / ".env").resolve()
-    if not candidate.is_file():
-        return None
-    load_dotenv(candidate, override=False)
-    return candidate
+    checkout = resources.checkout_root()
+    candidates = [Path(configured).expanduser()] if configured else [home.env_file()]
+    if not configured and checkout is not None:
+        candidates.append(checkout / ".env")
+    for candidate in candidates:
+        if candidate.is_file():
+            load_dotenv(candidate, override=False)
 
 
 def _default_skills_root() -> Path:
     configured = os.environ.get("SCAGENT_SKILLS_DIR")
     return Path(configured).expanduser() if configured else resources.skills_root()
-
-
-def _default_environments_file() -> Path | None:
-    configured = os.environ.get("SCAGENT_ENVIRONMENTS_FILE")
-    if configured:
-        return Path(configured).expanduser()
-    candidate = Path(__file__).resolve().parents[2] / "configs" / "environments" / "iris.toml"
-    return candidate if candidate.is_file() else None
 
 
 def _sessions_root(args: argparse.Namespace) -> Path:
@@ -69,9 +63,19 @@ def _skills_root(args: argparse.Namespace) -> Path:
 
 
 def _environment_broker(args: argparse.Namespace) -> EnvironmentBroker | None:
-    value = getattr(args, "environments_file", None)
-    path = Path(value).expanduser() if value else _default_environments_file()
-    return EnvironmentBroker(EnvironmentRegistry.from_path(path)) if path else None
+    """This machine's compute, or None before ``scagent setup`` has been run.
+
+    ``--environments-file`` (or $SCAGENT_ENVIRONMENTS_FILE) names a complete hand-written profile
+    instead, for machines set up some other way.
+    """
+
+    explicit = getattr(args, "environments_file", None) or os.environ.get(
+        "SCAGENT_ENVIRONMENTS_FILE"
+    )
+    if explicit:
+        return EnvironmentBroker(EnvironmentRegistry.from_path(Path(explicit).expanduser()))
+    config = HostConfig.load()
+    return EnvironmentBroker(host.registry(config)) if config is not None else None
 
 
 def _print_json(value: Any) -> None:
@@ -202,10 +206,29 @@ def _cmd_capability_validate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_setup(args: argparse.Namespace) -> int:
+    from scagent.setup import SetupOptions, run
+
+    return run(
+        SetupOptions(
+            envs_dir=Path(args.envs_dir).expanduser() if args.envs_dir else None,
+            cpu_only=args.cpu,
+            site=args.site,
+            adopt_from=Path(args.adopt).expanduser() if args.adopt else None,
+            pixi=args.pixi,
+            dry_run=args.dry_run,
+            prune=args.prune,
+        )
+    )
+
+
 def _cmd_doctor_environment(args: argparse.Namespace) -> int:
     broker = _environment_broker(args)
     if broker is None:
-        raise ScagentError("no environment profile file is configured")
+        raise ScagentError(
+            f"compute environments are not set up on this machine ({home.config_path()} is "
+            "missing); run scagent setup"
+        )
     results = broker.probe_all()
     _print_json(results)
     return 0 if all(item.get("available", True) for item in results) else 1
@@ -228,7 +251,7 @@ def _add_skills_root(parser: argparse.ArgumentParser) -> None:
 def _add_environments_file(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--environments-file",
-        help="logical execution environments (default: $SCAGENT_ENVIRONMENTS_FILE)",
+        help="a hand-written compute profile to use instead of what scagent setup recorded",
     )
 
 def _build_server(args: argparse.Namespace) -> Any:
@@ -336,6 +359,29 @@ def _parser() -> argparse.ArgumentParser:
     _add_sessions_root(fork)
     fork.set_defaults(handler=_cmd_session_fork)
 
+    setup = commands.add_parser(
+        "setup",
+        help="build the compute environments this machine needs (run again after upgrading)",
+    )
+    setup.add_argument(
+        "--envs-dir",
+        help="where to build them; they take several GB (default: ~/.scagent/envs)",
+    )
+    setup.add_argument("--cpu", action="store_true", help="build CPU-only runtimes, even with CUDA")
+    setup.add_argument(
+        "--site", help="add a site's shared settings, e.g. reference model paths (iris)"
+    )
+    setup.add_argument(
+        "--adopt",
+        help="use Pixi environments already built from an identical lock, from this envs folder",
+    )
+    setup.add_argument("--pixi", help="the pixi executable (default: found on PATH)")
+    setup.add_argument("--dry-run", action="store_true", help="show the plan and stop")
+    setup.add_argument(
+        "--prune", action="store_true", help="delete runtime folders the new setup no longer uses"
+    )
+    setup.set_defaults(handler=_cmd_setup)
+
     capability = commands.add_parser("capability", help="inspect executable skill packages")
     capability_actions = capability.add_subparsers(dest="capability_command", required=True)
     capability_list = capability_actions.add_parser("list")
@@ -357,7 +403,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    _load_project_environment()
+    _load_environment_files()
     args = _parser().parse_args(argv)
     try:
         return int(args.handler(args))
