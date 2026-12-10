@@ -74,8 +74,7 @@ def _analysis_tools(skill_names: list[str]) -> list[types.Tool]:
             name="open_analysis",
             description=(
                 "Open an existing analysis so later tool calls continue it. This switches between "
-                "analyses; to switch dataset versions inside one analysis use "
-                "switch_analysis_version."
+                "analyses, not between dataset versions inside one analysis."
             ),
             input_schema={
                 "type": "object",

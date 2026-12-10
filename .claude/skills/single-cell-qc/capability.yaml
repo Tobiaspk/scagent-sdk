@@ -3,6 +3,9 @@ skill:
   id: single-cell-qc
   version: "0.3.0"
   description: Comprehensive flag-first QC, visual review, and explicit filtering operations.
+facts:
+  cell_qc: node
+
 tools:
   - name: calculate_single_cell_qc
     description: "Calculate count-derived cell and gene QC metrics, add threshold flags, and save evidence without removing cells or genes. min_genes/max_genes/max_pct_mito here only write Boolean flag columns and figures - they are instrumentation, and nothing is deleted."

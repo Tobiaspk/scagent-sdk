@@ -2,7 +2,7 @@ schema_version: 1
 
 skill:
   id: analysis-notebook
-  version: "0.1.0"
+  version: "0.1.1"
   description: Render committed session provenance as a readable step-by-step analysis notebook.
 
 tools:

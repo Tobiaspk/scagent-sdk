@@ -6,6 +6,9 @@ skill:
 readiness:
   entrypoint: scripts/readiness.py:probe
   environment: celltypist
+facts:
+  reference_runs: session
+
 tools:
   - name: run_celltypist_annotation
     description: Run a cached CellTypist model on raw counts and gene symbols, saving per-cell labels and confidence.

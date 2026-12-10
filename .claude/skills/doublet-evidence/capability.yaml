@@ -3,6 +3,23 @@ skill:
   id: doublet-evidence
   version: "0.3.0"
   description: Scrublet evidence, explicit review, and identity-safe predicted-call filtering.
+facts:
+  doublets: node
+
+floors:
+  current_doublet_evidence:
+    reason: Doublet evidence is absent or stale for the current cells and counts.
+    fix: Run evaluate_doublet_evidence on the current prepared raw-count artifact.
+    require:
+      - fact: doublets.evidence.status
+        equals: complete
+      - fact: doublets.evidence.cell_set_id
+        same_as: analysis.cell_set.id
+      - fact: doublets.evidence.count_representation_id
+        same_as: analysis.count_representation.id
+      - fact: doublets.evidence.evidence_id
+      - fact: doublets.evidence.annotated_path
+
 tools:
   - name: evaluate_doublet_evidence
     description: Run Scrublet on verified raw counts, normally per biological library, and register calls, plots, an annotated H5AD, and identity-bound evidence without removing cells.

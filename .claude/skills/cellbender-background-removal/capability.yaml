@@ -3,6 +3,21 @@ skill:
   id: cellbender-background-removal
   version: "0.2.0"
   description: Strict raw-droplet validation and GPU CellBender ambient-background removal.
+facts:
+  ambient_background: session
+
+floors:
+  cellbender_input_suitable:
+    reason: CellBender input suitability is absent or stale for the active dataset.
+    fix: Run validate_cellbender_input on the current raw droplet matrix.
+    require:
+      - fact: ambient_background.input_validation.status
+        equals: suitable
+      - fact: ambient_background.input_validation.dataset_fingerprint
+        same_as: dataset.fingerprint
+      - fact: ambient_background.input_validation.input_path
+        same_as: dataset.path
+
 tools:
   - name: validate_cellbender_input
     description: Validate any raw 10x H5 for empty-droplet evidence, establish its byte identity, and produce a UMI-rank plot and suitability attestation without changing data.

@@ -22,6 +22,8 @@ from typing import Any
 from urllib.parse import quote
 from uuid import uuid4
 
+from scagent_sdk.state import legacy_v1
+
 OUTPUT_VIEW_SCHEMA_VERSION = 2
 OUTPUT_DIRECTORIES = ("code", "shell", "figures", "reports", "tables", "data")
 _GENERATOR = "scagent-sdk"
@@ -242,13 +244,13 @@ def _classify(relative_path: str, media_type: str) -> str | None:
     return None
 
 
-def _is_final_data(name: str, relative_path: str, tool_name: str) -> bool:
-    value = " ".join((name, relative_path, tool_name)).lower().replace("_", "-")
-    return (
-        "final-annotated" in value
-        or ("finalize-analysis" in value and Path(relative_path).suffix.lower() == ".h5ad")
-        or (tool_name == "export_anndata" and Path(relative_path).suffix.lower() == ".h5ad")
-    )
+def _alias(
+    category: str, raw_file: Mapping[str, Any], name: str, path: str, tool: str
+) -> str | None:
+    declared = raw_file.get("alias")
+    if isinstance(declared, str) and declared:
+        return declared
+    return legacy_v1.output_alias(category, name, path, tool)
 
 
 def _projected_name(
@@ -647,6 +649,7 @@ def refresh_output_view(
             if shell_member is not None and shell_bundle is not None:
                 filename = shell_member
                 directory = session_dir / shell_bundle
+                alias = None
                 final_data = False
             else:
                 filename = _projected_name(
@@ -658,7 +661,8 @@ def refresh_output_view(
                     relative_path=relative_path,
                     disambiguate=code_files > 1,
                 )
-                final_data = _is_final_data(artifact_name, relative_path, tool_name)
+                alias = _alias(category, raw_file, artifact_name, relative_path, tool_name)
+                final_data = category == "data" and alias is not None
                 directory = _projected_directory(
                     session_dir,
                     category=category,
@@ -694,18 +698,11 @@ def refresh_output_view(
                 entry["duration_seconds"] = _finite_float(report.get("duration_seconds"))
             entries.append({"category": category, **entry})
 
-            normalized = f"{artifact_name} {relative_path}".lower().replace("_", "-")
-            alias_path: str | None = None
-            if category == "data" and final_data:
-                alias_path = f"data/final-annotated{Path(relative_path).suffix.lower()}"
-            elif category == "reports" and "analysis-notebook" in normalized:
-                alias_path = f"reports/analysis-notebook{Path(relative_path).suffix.lower()}"
-            elif category == "reports" and "analysis-report" in normalized:
-                alias_path = f"reports/final-analysis-report{Path(relative_path).suffix.lower()}"
-            elif category == "tables" and "final-labels" in normalized:
-                alias_path = f"tables/final-labels{Path(relative_path).suffix.lower()}"
-            elif category == "code" and "analysis-recipe" in normalized:
-                alias_path = f"code/analysis-recipe{Path(relative_path).suffix.lower()}"
+            alias_path = (
+                f"{category}/{alias}{Path(relative_path).suffix.lower()}"
+                if alias is not None
+                else None
+            )
             if alias_path is not None:
                 current = alias_candidates.get(alias_path)
                 if current is None or (sequence, execution_id) > (

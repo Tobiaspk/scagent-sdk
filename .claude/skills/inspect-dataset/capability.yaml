@@ -5,6 +5,21 @@ skill:
   version: "0.3.0"
   description: Establish deterministic file or Zarr identity and report AnnData contents before scientific analysis.
 
+# Facts this skill owns. node: describes one dataset version and moves with it when the analysis
+# switches versions. session: describes the whole analysis.
+facts:
+  dataset: session
+  dataset_contents: session
+  gene_conversion: session
+  reference_runs: session
+
+floors:
+  dataset_identity:
+    reason: The input dataset has no durable byte-level identity.
+    fix: Run inspect_dataset on the active input first.
+    require:
+      - fact: dataset.fingerprint
+
 tools:
   - name: inspect_dataset
     description: Inspect a local dataset file or .zarr store, fingerprint it, and record provenance without loading the matrix.

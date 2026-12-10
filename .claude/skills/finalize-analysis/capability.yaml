@@ -1,8 +1,11 @@
 schema_version: 1
 skill:
   id: finalize-analysis
-  version: "0.6.0"
+  version: "0.6.1"
   description: Publish a complete cluster-to-label mapping and final annotated artifact.
+facts:
+  finalization: node
+
 tools:
   - name: finalize_analysis
     description: Validate complete cluster labels, save a final annotated AnnData and report, and mark the scientific session finalized. QC, batch, and reference evidence are not mandatory prerequisites; if cluster QC exists for the published clustering, its exact evidence must have a resolved review.

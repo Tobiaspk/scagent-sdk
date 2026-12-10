@@ -27,8 +27,8 @@ from scagent_sdk.errors import (
     SessionIdentityError,
     SessionNotFoundError,
 )
+from scagent_sdk.state import legacy_v1
 from scagent_sdk.state.lineage import (
-    FACT_ROOT_SCOPES,
     active_head,
     rebuild_forest,
     resolve_node_facts,
@@ -349,7 +349,7 @@ class SessionStore:
             session_facts = {
                 key: deepcopy(value)
                 for key, value in self.state.facts.items()
-                if FACT_ROOT_SCOPES.get(key) != "node"
+                if legacy_v1.FACT_SCOPES.get(key) != "node"
             }
             head = active_head(forest)
             if head is not None:

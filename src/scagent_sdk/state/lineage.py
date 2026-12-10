@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from scagent_sdk.state import legacy_v1
+
 # --- identity signature (D1) ---------------------------------------------------------------
 
 # Every ``facts.analysis`` node that currently carries an id. Signatures no longer define topology,
@@ -43,53 +45,11 @@ IDENTITY_SIGNATURE_VERSION = 1
 
 Scope = Literal["node", "session"]
 
-# Scope is semantic and cannot be inferred from JSON shape: ``reference_runs`` nests a
-# ``cell_set_id`` under each execution, so a "contains an identity id" rule would classify it
-# node-scoped, when it is a reuse cache that is already self-describing and is meant to be shared
-# across branches. Hence an explicit table.
-FACT_ROOT_SCOPES: dict[str, Scope] = {
-    # Node-scoped: describes one matrix and must travel with it across a checkout.
-    "analysis": "node",
-    "annotation": "node",
-    "batch": "node",
-    "cell_qc": "node",
-    "cluster_qc": "node",
-    "doublets": "node",
-    "finalization": "node",
-    "group_gene_ranking": "node",
-    # Session-scoped: properties of the input, or caches keyed independently of the active branch.
-    "custom_analysis": "session",
-    "dataset": "session",
-    "dataset_contents": "session",
-    "gene_conversion": "session",
-    "reference_runs": "session",
-}
-
-# Historical events predate declared matrix roles. Keep the role vocabulary versioned here so a
-# migration does not guess by extension: CellBender's continuing matrix is ``.h5``, and some tools
-# may emit more than one AnnData artifact in one execution.
-LEGACY_PRIMARY_MATRIX_OUTPUTS_V1: dict[tuple[str, str], str] = {
-    ("cellbender-background-removal", "remove_ambient_background"): "cellbender-filtered-output",
-    ("celltypist-annotation", "run_celltypist_annotation"): "celltypist-annotated-anndata",
-    ("cluster-qc", "evaluate_cluster_qc"): "cluster-qc-filtered-raw-counts",
-    ("dimensionality-reduction", "compute_single_cell_pca"): "pca-anndata",
-    ("dimensionality-reduction", "build_single_cell_neighbors"): "neighbors-anndata",
-    ("dimensionality-reduction", "compute_single_cell_umap"): "umap-anndata",
-    ("doublet-evidence", "evaluate_doublet_evidence"): "doublet-annotated-anndata",
-    ("doublet-evidence", "review_doublet_evidence"): "doublet-filtered-raw-counts",
-    ("expression-preprocessing", "normalize_single_cell_expression"): "log-normalized-anndata",
-    ("expression-preprocessing", "select_highly_variable_genes"): "hvg-anndata",
-    ("finalize-analysis", "finalize_analysis"): "final-annotated-anndata",
-    ("inspect-dataset", "convert_gene_ids"): "gene-symbols",
-    ("scimilarity-annotation", "run_scimilarity_annotation"): "scimilarity-annotated-anndata",
-    ("scvi-integration", "train_scvi_latent"): "scvi-latent-anndata",
-    ("single-cell-clustering", "cluster_single_cells"): "clustered-anndata",
-    ("single-cell-clustering", "rank_single_cell_groups"): "ranked-groups-anndata",
-    ("single-cell-counts", "materialize_count_matrix"): "count-ready-anndata",
-    ("single-cell-qc", "calculate_single_cell_qc"): "qc-anndata",
-    ("single-cell-qc", "filter_single_cells"): "qc-anndata",
-    ("single-cell-qc", "filter_single_cell_genes"): "gene-filtered-anndata",
-}
+# Skills declare the scope of the fact roots they own in capability.yaml, because scope is semantic
+# and cannot be inferred from JSON shape. The core owns only ``analysis``, which holds the identity
+# axes above. Each committed result records the scopes it was routed by, so replay never needs the
+# declarations again; sessions from before that are migrated with ``legacy_v1``.
+CORE_FACT_SCOPES: dict[str, Scope] = {"analysis": "node"}
 
 
 class LineageContractError(ValueError):
@@ -134,8 +94,21 @@ def identity_signature(
     return f"identity:v{IDENTITY_SIGNATURE_VERSION}:sha256:{digest}"
 
 
-def node_scoped_roots() -> frozenset[str]:
-    return frozenset(root for root, scope in FACT_ROOT_SCOPES.items() if scope == "node")
+def node_scoped_roots(lineage: Mapping[str, Any]) -> frozenset[str]:
+    """Every node-scoped fact root this analysis has recorded.
+
+    Node-scoped facts only ever reach global facts through a lineage node, so the roots present in
+    the nodes' fact patches are exactly the ones a version switch has to replace.
+    """
+
+    roots = set(CORE_FACT_SCOPES)
+    nodes = lineage.get("nodes")
+    for node in (nodes or {}).values() if isinstance(nodes, Mapping) else ():
+        patches = node.get("fact_patches") if isinstance(node, Mapping) else None
+        for patch in patches or ():
+            if isinstance(patch, Mapping):
+                roots.update(str(root) for root in patch)
+    return frozenset(roots)
 
 
 def merge_diff(current: Mapping[str, Any], target: Mapping[str, Any]) -> dict[str, Any]:
@@ -161,31 +134,32 @@ def merge_diff(current: Mapping[str, Any], target: Mapping[str, Any]) -> dict[st
     return patch
 
 
-def fact_scope(root: str) -> Scope:
-    """Return the registered scope for a top-level fact root, or raise."""
+def fact_scope(root: str, scopes: Mapping[str, str]) -> Scope:
+    """Return the declared scope of a top-level fact root, or raise."""
 
-    try:
-        return FACT_ROOT_SCOPES[root]
-    except KeyError:
+    scope = scopes.get(root)
+    if scope not in ("node", "session"):
         raise LineageContractError(
-            f"unregistered fact root: {root!r}. Register it in FACT_ROOT_SCOPES as 'node' "
-            "(travels with one matrix) or 'session' (independent of the active branch)."
-        ) from None
+            f"fact root {root!r} has no declared scope. Declare it under facts: in the "
+            "capability.yaml of the skill that owns it, as node (travels with one dataset "
+            "version) or session (describes the whole analysis)."
+        )
+    return "node" if scope == "node" else "session"
 
 
 def partition_facts_patch(
-    patch: Mapping[str, Any],
+    patch: Mapping[str, Any], scopes: Mapping[str, str]
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Split a facts patch into its node-scoped and session-scoped halves.
 
     Node-scoped keys land on a lineage node's snapshot and reach global facts only when that node
-    is active; session-scoped keys always merge globally. Raises on an unregistered root.
+    is active; session-scoped keys always merge globally. Raises on an undeclared root.
     """
 
     node: dict[str, Any] = {}
     session: dict[str, Any] = {}
     for root, value in patch.items():
-        target = node if fact_scope(str(root)) == "node" else session
+        target = node if fact_scope(str(root), scopes) == "node" else session
         target[str(root)] = value
     return node, session
 
@@ -581,7 +555,7 @@ def rebuild_forest(
         )
         declared_name = dispatch.get("matrix_output") if isinstance(dispatch, Mapping) else None
         if not isinstance(declared_name, str) or not declared_name:
-            declared_name = LEGACY_PRIMARY_MATRIX_OUTPUTS_V1.get(
+            declared_name = legacy_v1.PRIMARY_MATRIX_OUTPUTS.get(
                 (str(payload.get("skill_id", "")), str(payload.get("tool_name", "")))
             )
         declared = [
@@ -606,7 +580,7 @@ def rebuild_forest(
         raw_facts = raw_facts if isinstance(raw_facts, Mapping) else {}
         node_facts: dict[str, Any] = {}
         for root, value in raw_facts.items():
-            scope = FACT_ROOT_SCOPES.get(str(root))
+            scope = legacy_v1.FACT_SCOPES.get(str(root))
             if scope is None:
                 unknown_roots.add(str(root))
                 continue
@@ -659,7 +633,7 @@ def rebuild_forest(
 
     if unknown_roots:
         warnings.append(
-            "kept as session-wide because they are not in FACT_ROOT_SCOPES: "
+            "kept as session-wide because their scope is unknown: "
             + ", ".join(sorted(unknown_roots))
         )
     if matrices_total and matrices_without_parent == matrices_total:

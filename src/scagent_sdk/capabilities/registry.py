@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -13,6 +13,8 @@ import yaml
 
 from scagent_sdk.capabilities.manifest import CapabilityManifest, CapabilityTool
 from scagent_sdk.errors import CapabilityManifestError
+from scagent_sdk.floors import Floor
+from scagent_sdk.state.lineage import CORE_FACT_SCOPES
 
 CapabilityHandler = Callable[..., Any]
 
@@ -52,11 +54,59 @@ class DiscoveredSkill:
 
 
 @dataclass(frozen=True)
+class SkillDeclarations:
+    """What all discovered skills declare together: fact scopes and floors.
+
+    A skill's tool may write a fact another skill owns, or require another skill's floor, so the
+    executor needs the union, not one package's share.
+    """
+
+    fact_scopes: Mapping[str, str] = field(default_factory=lambda: dict(CORE_FACT_SCOPES))
+    floors: Mapping[str, Floor] = field(default_factory=dict)
+
+    @classmethod
+    def merge(cls, manifests: list[CapabilityManifest]) -> SkillDeclarations:
+        scopes: dict[str, str] = dict(CORE_FACT_SCOPES)
+        owners: dict[str, str] = {root: "the core" for root in CORE_FACT_SCOPES}
+        floors: dict[str, Floor] = {}
+        floor_owners: dict[str, str] = {}
+        for manifest in manifests:
+            for root, scope in manifest.facts:
+                if root in scopes and scopes[root] != scope:
+                    raise CapabilityManifestError(
+                        f"fact root {root!r} is declared {scope!r} by {manifest.skill_id} but "
+                        f"{scopes[root]!r} by {owners[root]}"
+                    )
+                scopes[root], owners[root] = scope, owners.get(root, manifest.skill_id)
+            for floor in manifest.floors:
+                if floor.name in floors and floors[floor.name] != floor:
+                    raise CapabilityManifestError(
+                        f"floor {floor.name!r} is defined differently by {manifest.skill_id} and "
+                        f"{floor_owners[floor.name]}"
+                    )
+                floors[floor.name] = floor
+                floor_owners.setdefault(floor.name, manifest.skill_id)
+        for manifest in manifests:
+            for tool in manifest.tools:
+                missing = [name for name in tool.floors if name not in floors]
+                if missing:
+                    raise CapabilityManifestError(
+                        f"tool {tool.name} in {manifest.skill_id} requires floors no skill "
+                        f"defines: {', '.join(missing)}"
+                    )
+        return cls(fact_scopes=scopes, floors=floors)
+
+
+@dataclass(frozen=True)
 class SkillPackage:
     root: Path
     instructions_path: Path
     manifest_path: Path
     manifest: CapabilityManifest
+    # Shared by every package from one discovery; see SkillDeclarations.
+    declarations: SkillDeclarations = field(
+        default_factory=SkillDeclarations, compare=False, hash=False
+    )
 
     @property
     def fingerprint(self) -> str:
@@ -129,7 +179,8 @@ class CapabilityRegistry:
                 package.load_handler(tool)
             package.load_readiness_probe()
             packages.append(package)
-        return tuple(packages)
+        declarations = SkillDeclarations.merge([package.manifest for package in packages])
+        return tuple(replace(package, declarations=declarations) for package in packages)
 
     def skills(self) -> tuple[DiscoveredSkill, ...]:
         if not self.skills_root.is_dir():

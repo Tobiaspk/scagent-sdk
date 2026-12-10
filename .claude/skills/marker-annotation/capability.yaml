@@ -3,6 +3,9 @@ skill:
   id: marker-annotation
   version: "0.5.1"
   description: Transparent cluster DEG/marker evidence and evidence-bound annotation review.
+facts:
+  annotation: node
+
 tools:
   - name: evaluate_marker_evidence
     description: Rank genes for a supplied grouping, score broad or user-supplied marker programs, and save candidate evidence.

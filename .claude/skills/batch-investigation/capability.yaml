@@ -3,6 +3,9 @@ skill:
   id: batch-investigation
   version: "0.9.1"
   description: Gene-first batch evidence followed by one concise, evidence-bound handling choice.
+facts:
+  batch: node
+
 tools:
   - name: investigate_batch
     description: Produce gene-first batch evidence, a concise interpretation, and a non-binding recommendation. Records no handling decision.

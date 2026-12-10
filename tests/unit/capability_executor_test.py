@@ -105,6 +105,9 @@ def test_large_details_spill_and_finalized_uncommitted_result_recovers(
         """\
 schema_version: 1
 skill: {id: large-result, version: "1", description: test}
+facts:
+  {annotation: node, cluster_qc: node, cell_qc: node, batch: node, doublets: node,
+   gene_conversion: session, dataset_contents: session, dataset: session}
 tools:
   - name: produce_large
     description: produce large details
@@ -197,6 +200,9 @@ def test_store_directory_artifact_is_sized_by_tree_and_committed_intact(tmp_path
         """\
 schema_version: 1
 skill: {id: storer, version: "1", description: test}
+facts:
+  {annotation: node, cluster_qc: node, cell_qc: node, batch: node, doublets: node,
+   gene_conversion: session, dataset_contents: session, dataset: session}
 tools:
   - name: write_store
     description: write a zarr-like store directory

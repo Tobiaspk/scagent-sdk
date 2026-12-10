@@ -7,10 +7,12 @@ and an ancestor input must be distinguishable from a sibling.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
+from scagent_sdk.capabilities.registry import CapabilityRegistry
 from scagent_sdk.state.lineage import (
-    FACT_ROOT_SCOPES,
     IDENTITY_AXES_V1,
     LineageContractError,
     LineageNode,
@@ -31,6 +33,9 @@ from scagent_sdk.state.lineage import (
 )
 from scagent_sdk.state.store import apply_merge_patch
 
+SKILLS_ROOT = Path(__file__).parents[2] / ".claude" / "skills"
+SCOPES = CapabilityRegistry(SKILLS_ROOT).discover()[0].declarations.fact_scopes
+
 
 def _node(
     execution_id: str,
@@ -39,6 +44,7 @@ def _node(
     path: str | None = None,
     signature: str = "identity:v1:sha256:aa",
     branch: bool = False,
+    facts: tuple[dict[str, object], ...] = (),
 ) -> LineageNode:
     return LineageNode(
         execution_id=execution_id,
@@ -50,6 +56,7 @@ def _node(
         branch_intent=branch,
         skill_id="test-skill",
         tool_name="test_tool",
+        fact_patches=facts,
     )
 
 
@@ -108,21 +115,31 @@ def test_signature_tolerates_missing_analysis() -> None:
 def test_reference_runs_is_session_scoped_despite_nesting_a_cell_set_id() -> None:
     """Scope is semantic. A shape rule would classify this node-scoped and duplicate the cache."""
 
-    assert fact_scope("reference_runs") == "session"
-    assert fact_scope("annotation") == "node"
-    assert fact_scope("group_gene_ranking") == "node"
+    assert fact_scope("reference_runs", SCOPES) == "session"
+    assert fact_scope("annotation", SCOPES) == "node"
+    assert fact_scope("group_gene_ranking", SCOPES) == "node"
+    # Bound to the input's fingerprint and path, so it describes the analysis, not a version.
+    assert fact_scope("ambient_background", SCOPES) == "session"
 
 
-def test_every_registered_root_has_a_valid_scope() -> None:
-    assert set(FACT_ROOT_SCOPES.values()) == {"node", "session"}
-    assert node_scoped_roots() == {
-        root for root, scope in FACT_ROOT_SCOPES.items() if scope == "node"
-    }
+def test_declared_scopes_cover_every_root_sessions_recorded_before_declarations() -> None:
+    from scagent_sdk.state import legacy_v1
+
+    assert {root: SCOPES.get(root) for root in legacy_v1.FACT_SCOPES} == legacy_v1.FACT_SCOPES
 
 
-def test_unregistered_fact_root_fails_closed() -> None:
-    with pytest.raises(LineageContractError, match="unregistered fact root"):
-        fact_scope("pathways")
+def test_node_scoped_roots_are_the_roots_recorded_on_versions() -> None:
+    forest = place_node(
+        empty_forest(),
+        _node("a", parent=None, facts=({"cell_qc": {"status": "assessed"}, "analysis": {}},)),
+    )
+    assert node_scoped_roots(forest) == {"analysis", "cell_qc"}
+    assert node_scoped_roots(empty_forest()) == {"analysis"}
+
+
+def test_undeclared_fact_root_fails_closed() -> None:
+    with pytest.raises(LineageContractError, match="no declared scope"):
+        fact_scope("pathways", SCOPES)
 
 
 def test_merge_diff_replaces_rather_than_merges() -> None:
@@ -155,7 +172,8 @@ def test_merge_diff_handles_type_changes_and_additions() -> None:
 
 def test_patch_is_split_by_scope() -> None:
     node, session = partition_facts_patch(
-        {"annotation": {"evidence": 1}, "gene_conversion": {"changed": True}, "cluster_qc": None}
+        {"annotation": {"evidence": 1}, "gene_conversion": {"changed": True}, "cluster_qc": None},
+        SCOPES,
     )
     assert node == {"annotation": {"evidence": 1}, "cluster_qc": None}
     assert session == {"gene_conversion": {"changed": True}}
@@ -163,7 +181,7 @@ def test_patch_is_split_by_scope() -> None:
 
 def test_partition_rejects_an_unregistered_root() -> None:
     with pytest.raises(LineageContractError):
-        partition_facts_patch({"annotation": {}, "unknown_root": {}})
+        partition_facts_patch({"annotation": {}, "unknown_root": {}}, SCOPES)
 
 
 # --- forest topology -----------------------------------------------------------------------

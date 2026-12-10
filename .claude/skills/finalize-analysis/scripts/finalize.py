@@ -827,17 +827,25 @@ def _execute_finalization(arguments: dict[str, Any], context: Any) -> dict[str, 
     artifacts = [
         {
             "name": "final-annotated-anndata",
+            "alias": "final-annotated",
             "relative_path": "final-annotated.h5ad",
             "media_type": "application/x-hdf5",
         },
-        {"name": "final-labels", "relative_path": "final-labels.csv", "media_type": "text/csv"},
+        {
+            "name": "final-labels",
+            "alias": "final-labels",
+            "relative_path": "final-labels.csv",
+            "media_type": "text/csv",
+        },
         {
             "name": "analysis-report",
+            "alias": "final-analysis-report",
             "relative_path": "analysis-report.md",
             "media_type": "text/markdown",
         },
         {
             "name": "analysis-recipe",
+            "alias": "analysis-recipe",
             "relative_path": "analysis-recipe.py",
             "media_type": "text/x-python",
         },

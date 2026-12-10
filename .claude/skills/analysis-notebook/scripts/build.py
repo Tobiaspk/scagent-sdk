@@ -206,6 +206,7 @@ def build_analysis_notebook(arguments: dict[str, Any], context: Any) -> dict[str
         "artifacts": [
             {
                 "name": "analysis-notebook",
+                "alias": "analysis-notebook",
                 "relative_path": "analysis-notebook.ipynb",
                 "media_type": "application/x-ipynb+json",
             }

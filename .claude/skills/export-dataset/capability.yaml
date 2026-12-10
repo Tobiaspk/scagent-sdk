@@ -2,7 +2,7 @@ schema_version: 1
 
 skill:
   id: export-dataset
-  version: "0.1.0"
+  version: "0.1.1"
   description: Portable, provenance-bearing AnnData delivery without scientific mutation.
 
 tools:

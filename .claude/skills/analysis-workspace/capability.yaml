@@ -3,6 +3,9 @@ skill:
   id: analysis-workspace
   version: "0.2.1"
   description: Auditable filesystem inspection, general shell execution, and custom scientific Python.
+facts:
+  custom_analysis: session
+
 tools:
   - name: list_workspace
     description: List bounded file metadata for a directory without modifying it.

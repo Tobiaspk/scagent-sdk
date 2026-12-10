@@ -10,10 +10,15 @@ from typing import Any
 import yaml
 
 from scagent_sdk.errors import CapabilityManifestError
+from scagent_sdk.floors import Floor
 
 CAPABILITY_SCHEMA_VERSION = 1
+# Where a recorded fact lives. ``node`` facts describe one dataset version and travel with it when
+# the analysis switches versions; ``session`` facts describe the whole analysis (its input, caches).
+FACT_SCOPES = ("node", "session")
 _SKILL_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$|^[a-z0-9]$")
 _TOOL_NAME = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+_FACT_ROOT = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _ENTRYPOINT = re.compile(r"^(?P<path>[^:]+\.py):(?P<function>[A-Za-z_][A-Za-z0-9_]*)$")
 _LINEAGE_OPERATIONS = frozenset({"checkout"})
 _ADOPT_UNTRACKED_ARGUMENT = "adopt_untracked"
@@ -250,6 +255,10 @@ class CapabilityManifest:
     tools: tuple[CapabilityTool, ...]
     readiness: CapabilityReadiness | None = None
     schema_version: int = CAPABILITY_SCHEMA_VERSION
+    # The fact roots this skill owns, each with its scope (see FACT_SCOPES).
+    facts: tuple[tuple[str, str], ...] = ()
+    # Floors this skill defines; any skill's tools may require them by name.
+    floors: tuple[Floor, ...] = ()
 
     def __post_init__(self) -> None:
         if self.schema_version != CAPABILITY_SCHEMA_VERSION:
@@ -267,6 +276,13 @@ class CapabilityManifest:
         names = [tool.name for tool in self.tools]
         if len(names) != len(set(names)):
             raise CapabilityManifestError("tool names must be unique within a skill")
+        for root, scope in self.facts:
+            if not _FACT_ROOT.fullmatch(root):
+                raise CapabilityManifestError(f"fact root {root!r} must use lowercase snake_case")
+            if scope not in FACT_SCOPES:
+                raise CapabilityManifestError(
+                    f"fact root {root} has scope {scope!r}; use one of {', '.join(FACT_SCOPES)}"
+                )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -278,6 +294,8 @@ class CapabilityManifest:
             },
             "tools": [tool.to_dict() for tool in self.tools],
             "readiness": self.readiness.to_dict() if self.readiness else None,
+            "facts": dict(self.facts),
+            "floors": {floor.name: floor.to_dict() for floor in self.floors},
         }
 
     @classmethod
@@ -295,8 +313,14 @@ class CapabilityManifest:
         if not isinstance(tools, list):
             raise CapabilityManifestError("tools must be a list")
         readiness = data.get("readiness")
+        facts = data.get("facts") or {}
+        floors = data.get("floors") or {}
+        if not isinstance(facts, dict) or not isinstance(floors, dict):
+            raise CapabilityManifestError("facts and floors must be mappings")
         try:
             return cls(
+                facts=tuple((str(root), str(scope)) for root, scope in facts.items()),
+                floors=tuple(Floor.from_dict(str(name), value) for name, value in floors.items()),
                 schema_version=data["schema_version"],
                 skill_id=_nonempty(skill["id"], name="skill.id"),
                 version=_nonempty(skill["version"], name="skill.version"),

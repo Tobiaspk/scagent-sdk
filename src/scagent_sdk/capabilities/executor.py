@@ -35,12 +35,15 @@ from scagent_sdk.errors import CapabilityExecutionError, CapabilityInterrupted
 from scagent_sdk.execution.broker import EnvironmentBroker
 from scagent_sdk.floors import FloorEvaluator
 from scagent_sdk.session import AnalysisSession
+from scagent_sdk.state import legacy_v1
 from scagent_sdk.state.lineage import (
+    LineageContractError,
     LineageNode,
     active_head,
     attach_patch,
     checkout,
     classify_input,
+    fact_scope,
     has_prepared_path,
     head_path,
     identity_signature,
@@ -81,7 +84,7 @@ class _AlreadyCommitted(Exception):
 
 # Longest edge, in pixels, of an image sent to the model. The model's own image pipeline resamples
 # to roughly this edge, so a larger preview costs transport without adding legibility (mirrors the
-# inspect-media skill's DEFAULT_IMAGE_SIDE).
+# image-preview default used by skills that attach figures).
 _MODEL_IMAGE_EDGE = 1568
 # Progressively smaller edges tried when a figure is still over budget at the default edge.
 _MODEL_IMAGE_FALLBACK_EDGES = (1280, 1024, 768, 512)
@@ -94,7 +97,7 @@ def _bounded_model_image(data: bytes, media_type: str, limit: int) -> tuple[byte
     per-image transport budget as a full-resolution PNG. Discarding the whole capability result over
     that (the prior behavior) threw away real science for a presentation-layer concern; the model's
     own pipeline would have resampled the image anyway. Instead we shrink the pixels sent to the
-    model to fit, exactly as the ``inspect-media`` skill normalizes previews. The committed artifact
+    model to fit, the same way image previews are normalized for the model. The committed artifact
     on disk is untouched and stays full resolution; only the attached copy is bounded.
 
     PNG is kept when it already fits or is smaller than the JPEG; otherwise the figure is flattened
@@ -343,7 +346,8 @@ class CapabilityExecutor:
         resolved_arguments = _resolve_session_paths(arguments, self.session.directory)
         try:
             dispatch = self._resolve_matrix_input(tool, resolved_arguments)
-            failures = FloorEvaluator().failures(self.session.store.state, tool.floors)
+            floors = FloorEvaluator(package.declarations.floors)
+            failures = floors.failures(self.session.store.state, tool.floors)
             if failures:
                 reason = " ".join(
                     f"[{failure.floor}] {failure.reason} {failure.remediation}"
@@ -730,6 +734,7 @@ class CapabilityExecutor:
                     "media_type": produced.media_type,
                     "size_bytes": size_bytes,
                 }
+                | ({"alias": produced.alias} if produced.alias else {})
             )
         dispatch_lineage = dict(dispatch or {})
         # Validate here, while the result is still only staged, so a contract breach surfaces as an
@@ -744,7 +749,17 @@ class CapabilityExecutor:
                 "facts.analysis.dataset_revision.prepared_path is executor-owned; "
                 "remove it from the skill result"
             )
-        node_facts, _ = partition_facts_patch(result.facts_patch)
+        try:
+            fact_scopes = {
+                str(root): fact_scope(str(root), package.declarations.fact_scopes)
+                for root in result.facts_patch
+            }
+        except LineageContractError as exc:
+            raise CapabilityExecutionError(f"{tool.name} wrote an undeclared fact: {exc}") from exc
+        # Recorded with the result so the commit, and any later replay, routes facts exactly as
+        # they were routed here, whatever the skills declare by then.
+        dispatch_lineage["fact_scopes"] = fact_scopes
+        node_facts, _ = partition_facts_patch(result.facts_patch, fact_scopes)
         if matrix_output is not None and not tool.advances_lineage and node_facts:
             raise CapabilityExecutionError(
                 f"tool {tool.name} declares a non-advancing matrix output but returned "
@@ -908,7 +923,7 @@ class CapabilityExecutor:
             )
         lineage = state.lineage
         switched = checkout(lineage, target)
-        roots = node_scoped_roots()
+        roots = node_scoped_roots(lineage)
         current_view = {
             key: value for key, value in state.facts.items() if key in roots
         }
@@ -937,7 +952,11 @@ class CapabilityExecutor:
         dispatch = dispatch if isinstance(dispatch, Mapping) else {}
         facts_patch = data.get("facts_patch")
         facts_patch = facts_patch if isinstance(facts_patch, Mapping) else {}
-        node_facts, session_facts = partition_facts_patch(facts_patch)
+        fact_scopes = dispatch.get("fact_scopes")
+        if not isinstance(fact_scopes, Mapping):
+            # Staged before results recorded their scopes.
+            fact_scopes = legacy_v1.FACT_SCOPES
+        node_facts, session_facts = partition_facts_patch(facts_patch, fact_scopes)
 
         if dispatch.get("operation") == "checkout":
             return self._checkout_state_patch(data, session_facts, state)
@@ -1023,7 +1042,7 @@ class CapabilityExecutor:
                 # inherit the previous head's node-scoped facts, so that view is replaced rather
                 # than merged. Without this, evidence from the abandoned line lingers in global
                 # facts and floors evaluate against a matrix the session is no longer on.
-                roots = node_scoped_roots()
+                roots = node_scoped_roots(lineage)
                 current_view = {
                     key: value
                     for key, value in state.facts.items()

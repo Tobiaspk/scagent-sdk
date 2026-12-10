@@ -3,6 +3,9 @@ skill:
   id: cluster-qc
   version: "0.7.0"
   description: Artifact-scoped three-axis cluster quality evidence, complete figures, visual review, and optional bounded cleanup.
+facts:
+  cluster_qc: node
+
 tools:
   - name: evaluate_cluster_qc
     description: Adjudicate each cluster with metric QC, DEG-identity, and covariance/coherence evidence plus technical Moran's I, and remove only a bounded set of clusters on which all three axes converge as junk.

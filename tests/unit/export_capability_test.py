@@ -129,6 +129,7 @@ def test_export_preserves_structure_registers_h5ad_and_verifies_round_trip(
     assert result["artifacts"] == [
         {
             "name": "portable-anndata",
+            "alias": "final-annotated",
             "relative_path": "analysis-result.h5ad",
             "media_type": "application/x-h5ad",
         }

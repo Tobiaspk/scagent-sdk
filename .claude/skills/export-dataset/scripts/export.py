@@ -106,6 +106,7 @@ def run(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
         "artifacts": [
             {
                 "name": "portable-anndata",
+                "alias": "final-annotated",
                 "relative_path": filename,
                 "media_type": "application/x-h5ad",
             }

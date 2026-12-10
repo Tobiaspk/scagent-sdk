@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -74,6 +75,9 @@ class ProducedArtifact:
     name: str
     relative_path: str
     media_type: str = "application/octet-stream"
+    # A stable name for this artifact in the outputs folder (``reports/<alias>.ipynb``), kept
+    # pointing at the newest artifact with that alias. On a dataset it also marks final data.
+    alias: str | None = None
 
     @classmethod
     def from_dict(cls, value: Any) -> ProducedArtifact:
@@ -83,6 +87,7 @@ class ProducedArtifact:
                 name=str(data["name"]),
                 relative_path=str(data["relative_path"]),
                 media_type=str(data.get("media_type", "application/octet-stream")),
+                alias=str(data["alias"]) if data.get("alias") else None,
             )
         except KeyError as exc:
             raise CapabilityExecutionError(
@@ -92,6 +97,8 @@ class ProducedArtifact:
             raise CapabilityExecutionError("artifact name and relative_path must not be empty")
         if Path(artifact.relative_path).is_absolute():
             raise CapabilityExecutionError("artifact relative_path must be relative")
+        if artifact.alias is not None and not re.fullmatch(r"[a-z0-9][a-z0-9-]*", artifact.alias):
+            raise CapabilityExecutionError("artifact alias must be lowercase-kebab-case")
         return artifact
 
 

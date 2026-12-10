@@ -6,6 +6,9 @@ skill:
 readiness:
   entrypoint: scripts/readiness.py:probe
   environment: scimilarity
+facts:
+  reference_runs: session
+
 tools:
   - name: run_scimilarity_annotation
     description: Run SCimilarity on raw counts, compatible gene identifiers, and a local reference model, saving per-cell embeddings, kNN predictions, and novelty distances.
