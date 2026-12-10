@@ -1,4 +1,4 @@
-"""Stage deterministic tool results and commit them after PostToolUse."""
+"""Stage deterministic tool results, then commit them once the call has succeeded."""
 
 from __future__ import annotations
 
@@ -828,7 +828,7 @@ class CapabilityExecutor:
             "schema_version": result.schema_version,
             "scagent_execution_id": context.execution_id,
             "status": "validated",
-            "state_commit": "PostToolUse",
+            "state_commit": "after_success",
             "summary": result.summary,
             "details": inline_details,
             "artifact_path": str(artifact_path) if files else None,
@@ -1226,7 +1226,7 @@ class CapabilityExecutor:
     def commit_from_hook(self, input_data: dict[str, Any]) -> bool:
         execution_id = _find_execution_id(input_data.get("tool_response", input_data))
         if execution_id is None:
-            raise CapabilityExecutionError("PostToolUse response has no execution ID")
+            raise CapabilityExecutionError("tool response has no execution ID")
         return self.commit(execution_id)
 
     def _staged_sequence(self) -> dict[str, int]:

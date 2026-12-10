@@ -53,7 +53,7 @@ environment behavior change.
 - The model's capabilities are declared to it, not discovered by it. A skill needing a host asset
   it cannot download declares a `readiness` probe; never make the model search the filesystem to
   learn what is installed or cached.
-- Never let a skill edit session state or event files directly; PostToolUse commits validated
+- Never let a skill edit session state or event files directly; the MCP server commits validated
   patches through the capability executor.
 - Add deterministic tests for scripts/contracts and separate evals for model behavior.
 - Read `docs/current-state.md` first for authoritative completed work, verified behavior, observed

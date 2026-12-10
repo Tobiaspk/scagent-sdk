@@ -1,6 +1,11 @@
 # scagent-sdk
 
-A skill-driven single-cell RNA-seq analysis agent.
+Skill-driven single-cell RNA-seq analysis, served as an MCP server so you can use it from the agent
+you already have: Claude Code, Codex, OpenCode, or any other MCP client.
+
+Every analysis step is a versioned capability with deterministic code. Each analysis keeps its own
+record in `scagent_sessions/` in your project folder: the events, the state, the version graph, and
+every artifact and figure, so work can be traced and continued from any conversation.
 
 ## Setup
 
@@ -12,12 +17,25 @@ source setup_gpu.sh
 
 The first run builds the compute environments and may take a while.
 
-## Run
+## Add it to your agent
 
-The interactive interface is [scagent-oc-spike](https://github.com/hussenmi/scagent-oc-spike); follow its setup, then from your analysis directory:
+Use the full path to `scagent-sdk` in this checkout's `.venv`:
 
 ```bash
-scagent
+# Claude Code
+claude mcp add scagent -- /path/to/scagent-sdk/.venv/bin/scagent-sdk mcp
+
+# Codex
+codex mcp add scagent -- /path/to/scagent-sdk/.venv/bin/scagent-sdk mcp
 ```
+
+OpenCode (`opencode.json`):
+
+```json
+{ "mcp": { "scagent": { "type": "local", "command": ["/path/to/scagent-sdk/.venv/bin/scagent-sdk", "mcp"] } } }
+```
+
+Then open your agent in a project folder and ask for an analysis. `scagent-sdk serve` runs the same
+server over HTTP at `http://127.0.0.1:8765/mcp` instead.
 
 Optional: put `TAVILY_API_KEY` in `.env` (see `.env.example`) to enable web research.

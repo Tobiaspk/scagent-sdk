@@ -1,6 +1,5 @@
-"""Executable skill discovery, validation, and runtime assembly."""
+"""Executable skill discovery, validation, and execution."""
 
-from scagent_sdk.capabilities.assembly import CapabilityAssembler
 from scagent_sdk.capabilities.executor import CapabilityExecutor
 from scagent_sdk.capabilities.manifest import (
     CapabilityManifest,
@@ -16,7 +15,6 @@ from scagent_sdk.capabilities.registry import CapabilityRegistry, SkillPackage
 from scagent_sdk.capabilities.results import CapabilityContext, CapabilityResult, ModelMedia
 
 __all__ = [
-    "CapabilityAssembler",
     "CapabilityContext",
     "CapabilityExecutor",
     "CapabilityManifest",

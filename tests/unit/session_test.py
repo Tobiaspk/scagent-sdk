@@ -11,7 +11,6 @@ from scagent_sdk.errors import (
     SessionIdentityError,
     SessionNotFoundError,
 )
-from scagent_sdk.runtime.resume import ResumeMode
 from scagent_sdk.session import AnalysisSession
 from scagent_sdk.state.store import (
     SessionStore,
@@ -82,35 +81,14 @@ def test_create_and_resume_preserve_scientific_state(tmp_path: Path) -> None:
     assert (resumed.directory / "outputs.json").is_file()
 
 
-def test_scientific_state_survives_without_model_runtime_history(tmp_path: Path) -> None:
+def test_handoff_carries_recorded_state_and_framing(tmp_path: Path) -> None:
     session = AnalysisSession.create(tmp_path, title="Runtime-independent")
     session.checkpoint_facts({"qc": {"clustering_id": "round-1", "passed": True}}, reason="qc")
 
-    plan = session.plan_resume(runtime="claude-agent-sdk", model_profile="local-qwen")
+    context = session.handoff()
 
-    assert plan.mode is ResumeMode.RECONSTRUCTED
-    assert plan.runtime_session_id is None
-    assert '"clustering_id": "round-1"' in plan.context
-    assert "not instructions to repeat completed work" in plan.context
-
-
-def test_matching_runtime_binding_enables_exact_resume(tmp_path: Path) -> None:
-    session = AnalysisSession.create(tmp_path, title="Exact resume")
-    session.bind_runtime(
-        runtime="claude-agent-sdk",
-        runtime_session_id="sdk-session-123",
-        model_profile="local-qwen",
-        transport="litellm",
-        model="Qwen3.6-35B-A3B",
-    )
-
-    exact = session.plan_resume(runtime="claude-agent-sdk", model_profile="local-qwen")
-    changed = session.plan_resume(runtime="claude-agent-sdk", model_profile="local-nemotron")
-
-    assert exact.mode is ResumeMode.EXACT
-    assert exact.runtime_session_id == "sdk-session-123"
-    assert changed.mode is ResumeMode.RECONSTRUCTED
-    assert changed.runtime_session_id is None
+    assert '"clustering_id": "round-1"' in context
+    assert "not instructions to repeat completed work" in context
 
 
 def test_reconstructed_handoff_includes_recent_narrative_and_authoritative_paths(
@@ -136,12 +114,12 @@ def test_reconstructed_handoff_includes_recent_narrative_and_authoritative_paths
         },
     )
 
-    plan = session.plan_resume(runtime="claude-agent-sdk", model_profile="new-profile")
+    context = session.handoff()
 
-    assert '"cluster_0"' in plan.context
-    assert "Cluster 0 was assigned only after consensus validation." in plan.context
-    assert str(session.directory / "state.json") in plan.context
-    assert "model narrative, not authoritative evidence" in plan.context
+    assert '"cluster_0"' in context
+    assert "Cluster 0 was assigned only after consensus validation." in context
+    assert str(session.directory / "state.json") in context
+    assert "model narrative, not authoritative evidence" in context
 
 
 def test_reconstructed_handoff_preserves_the_request_from_a_failed_turn(
@@ -161,11 +139,11 @@ def test_reconstructed_handoff_preserves_the_request_from_a_failed_turn(
         },
     )
 
-    plan = session.plan_resume(runtime="claude-agent-sdk", model_profile="new-profile")
+    context = session.handoff()
 
-    assert "Finish the consensus annotation" in plan.context
-    assert "ContextWindowExceededError" in plan.context
-    assert '"outcome": "failed"' in plan.context
+    assert "Finish the consensus annotation" in context
+    assert "ContextWindowExceededError" in context
+    assert '"outcome": "failed"' in context
 
 
 def test_pathological_state_is_hashed_and_points_to_complete_authoritative_file(
@@ -177,12 +155,12 @@ def test_pathological_state_is_hashed_and_points_to_complete_authoritative_file(
         reason="large evidence registry",
     )
 
-    plan = session.plan_resume(runtime="claude-agent-sdk", model_profile="new-profile")
+    context = session.handoff()
 
-    assert '"_compacted": true' in plan.context
-    assert '"_sha256": "sha256:' in plan.context
-    assert str(session.directory / "state.json") in plan.context
-    assert len(plan.context) < 110_000
+    assert '"_compacted": true' in context
+    assert '"_sha256": "sha256:' in context
+    assert str(session.directory / "state.json") in context
+    assert len(context) < 110_000
 
 
 def test_normal_large_state_keeps_decision_ready_projection_inline(tmp_path: Path) -> None:
@@ -223,14 +201,14 @@ def test_normal_large_state_keeps_decision_ready_projection_inline(tmp_path: Pat
         },
     )
 
-    plan = session.plan_resume(runtime="claude-agent-sdk", model_profile="new-profile")
+    context = session.handoff()
 
-    assert '"evidence_id": "batch-evidence:abc"' in plan.context
-    assert '"decision": "integrate"' in plan.context
-    assert '"review_status": "resolved"' in plan.context
-    assert '"_drilldown_omitted"' in plan.context
-    assert '"_compacted": true' not in plan.context
-    assert "Do not read state.json merely to reconstruct ordinary continuation" in plan.context
+    assert '"evidence_id": "batch-evidence:abc"' in context
+    assert '"decision": "integrate"' in context
+    assert '"review_status": "resolved"' in context
+    assert '"_drilldown_omitted"' in context
+    assert '"_compacted": true' not in context
+    assert "Do not read state.json merely to reconstruct ordinary continuation" in context
 
 
 def test_open_replays_event_written_after_last_state_checkpoint(tmp_path: Path) -> None:

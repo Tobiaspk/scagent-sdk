@@ -1,18 +1,15 @@
-"""Plan exact or reconstructed model continuation from durable scientific state."""
+"""A bounded, decision-ready summary of an analysis's durable state for a new conversation."""
 
 from __future__ import annotations
 
 import hashlib
 import json
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
-from enum import Enum
 from pathlib import Path
 from typing import Any
 
 from scagent_sdk.contracts.events import SessionEvent
 from scagent_sdk.contracts.state import SessionMetadata, SessionState
-from scagent_sdk.errors import RuntimeExecutionError
 
 MAX_RESUME_CONTEXT_CHARS = 96 * 1024
 MAX_RECENT_TURNS = 4
@@ -34,30 +31,6 @@ _HANDOFF_BULK_KEYS = frozenset(
         "supported_identity_pairs",
     }
 )
-
-
-class ResumeMode(str, Enum):
-    EXACT = "exact"
-    FORK = "fork"
-    RECONSTRUCTED = "reconstructed"
-    FRESH = "fresh"
-
-
-class ResumePreference(str, Enum):
-    """User policy for the first turn after opening an existing scientific session."""
-
-    AUTO = "auto"
-    EXACT = "exact"
-    RECONSTRUCTED = "reconstructed"
-
-
-@dataclass(frozen=True)
-class ResumePlan:
-    mode: ResumeMode
-    scientific_session_id: str
-    runtime_session_id: str | None
-    reason: str
-    context: str
 
 
 def _sha256_json(value: Any) -> str:
@@ -172,21 +145,6 @@ def _recent_turns(events: Iterable[SessionEvent]) -> list[dict[str, Any]]:
     return completed[-MAX_RECENT_TURNS:]
 
 
-def _has_prior_runtime_turn(events: Iterable[SessionEvent]) -> bool:
-    """True once any model turn has been started in this scientific session."""
-
-    return any(
-        event.kind
-        in {
-            "runtime.turn_started",
-            "runtime.turn_completed",
-            "runtime.turn_interrupted",
-            "runtime.turn_failed",
-        }
-        for event in events
-    )
-
-
 def _has_durable_scientific_state(state: SessionState) -> bool:
     """True if the session already carries recorded facts, decisions, or artifacts."""
 
@@ -293,133 +251,3 @@ def resume_context(
         "it was compacted, selectively read only the specific missing field needed next.\n\n"
         + json.dumps(durable, sort_keys=True)
     )
-
-
-def checkpoint_reference(
-    metadata: SessionMetadata,
-    state: SessionState,
-    *,
-    session_dir: Path | None,
-) -> str:
-    paths = _state_paths(session_dir)
-    return (
-        "The exact model conversation already contains the prior scientific handoff. "
-        f"Current durable checkpoint: session={metadata.session_id}, revision={state.revision}, "
-        f"last_event_sequence={state.last_event_sequence}, "
-        f"files={json.dumps(paths, sort_keys=True)}. "
-        "Consult the authoritative files if the new request depends on state changed outside "
-        "this model conversation."
-    )
-
-
-def plan_resume(
-    metadata: SessionMetadata,
-    state: SessionState,
-    *,
-    runtime: str,
-    model_profile: str,
-    model_profile_fingerprint: str | None = None,
-    preference: ResumePreference = ResumePreference.AUTO,
-    events: Iterable[SessionEvent] = (),
-    session_dir: Path | None = None,
-) -> ResumePlan:
-    events = list(events)
-    # A genuinely new scientific session has no resumable model conversation, no prior model
-    # turn, and no recorded facts/decisions/artifacts. Handing it the "resume from the durable
-    # checkpoint" framing (over an empty checkpoint) makes the model narrate about resuming work
-    # that never happened. Treat it as a clean first turn instead. A reopened session with real
-    # state still falls through to reconstruction below.
-    if (
-        not _has_prior_runtime_turn(events)
-        and not _has_durable_scientific_state(state)
-        and not isinstance(state.runtime.get("active"), dict)
-        and not isinstance(state.runtime.get("fork_origin"), dict)
-    ):
-        return ResumePlan(
-            mode=ResumeMode.FRESH,
-            scientific_session_id=metadata.session_id,
-            runtime_session_id=None,
-            reason="new scientific session with no prior runtime session or durable state",
-            context="",
-        )
-
-    context = resume_context(metadata, state, events=events, session_dir=session_dir)
-    natural: ResumePlan | None = None
-    active: Any = state.runtime.get("active")
-    if isinstance(active, dict):
-        same_runtime = active.get("runtime") == runtime
-        same_profile = active.get("model_profile") == model_profile
-        recorded_fingerprint = active.get("model_profile_fingerprint")
-        same_fingerprint = (
-            model_profile_fingerprint is None
-            or recorded_fingerprint is None
-            or recorded_fingerprint == model_profile_fingerprint
-        )
-        runtime_session_id = active.get("runtime_session_id")
-        if (
-            same_runtime
-            and same_profile
-            and same_fingerprint
-            and isinstance(runtime_session_id, str)
-            and runtime_session_id
-        ):
-            natural = ResumePlan(
-                mode=ResumeMode.EXACT,
-                scientific_session_id=metadata.session_id,
-                runtime_session_id=runtime_session_id,
-                reason="matching resumable model-runtime session is recorded",
-                context=context,
-            )
-
-    if natural is None:
-        fork_origin: Any = state.runtime.get("fork_origin")
-        if isinstance(fork_origin, dict):
-            same_runtime = fork_origin.get("runtime") == runtime
-            same_profile = fork_origin.get("model_profile") == model_profile
-            recorded_fingerprint = fork_origin.get("model_profile_fingerprint")
-            same_fingerprint = (
-                model_profile_fingerprint is None
-                or recorded_fingerprint is None
-                or recorded_fingerprint == model_profile_fingerprint
-            )
-            runtime_session_id = fork_origin.get("runtime_session_id")
-            if (
-                same_runtime
-                and same_profile
-                and same_fingerprint
-                and isinstance(runtime_session_id, str)
-                and runtime_session_id
-            ):
-                natural = ResumePlan(
-                    mode=ResumeMode.FORK,
-                    scientific_session_id=metadata.session_id,
-                    runtime_session_id=runtime_session_id,
-                    reason=(
-                        "compatible parent runtime session is recorded for an intentional fork"
-                    ),
-                    context=context,
-                )
-
-    if natural is None:
-        natural = ResumePlan(
-            mode=ResumeMode.RECONSTRUCTED,
-            scientific_session_id=metadata.session_id,
-            runtime_session_id=None,
-            reason=(
-                "no compatible model-runtime session is recorded; reconstruct from durable state"
-            ),
-            context=context,
-        )
-
-    if preference is ResumePreference.RECONSTRUCTED:
-        return replace(
-            natural,
-            mode=ResumeMode.RECONSTRUCTED,
-            runtime_session_id=None,
-            reason="user selected reconstruction from the durable scientific checkpoint",
-        )
-    if preference is ResumePreference.EXACT and natural.mode is not ResumeMode.EXACT:
-        raise RuntimeExecutionError(
-            "exact resume is unavailable for this model/profile; choose automatic or reconstructed"
-        )
-    return natural

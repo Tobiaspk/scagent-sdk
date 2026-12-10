@@ -31,7 +31,7 @@ def test_capability_result_is_staged_then_committed_by_hook(tmp_path: Path) -> N
     envelope = response["structuredContent"]
     execution_id = envelope["scagent_execution_id"]
     assert envelope["status"] == "validated"
-    assert envelope["state_commit"] == "PostToolUse"
+    assert envelope["state_commit"] == "after_success"
     expected_dir = capability_artifact_directory_name(tool.name, execution_id)
     assert envelope["artifact_relative_path"] == f"artifacts/capabilities/{expected_dir}"
     assert envelope["artifact_path"] == str(

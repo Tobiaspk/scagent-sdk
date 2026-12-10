@@ -38,7 +38,7 @@ Use `docs/handoff.md` as detailed historical context, not as the first or only s
 ```bash
 cd /home/ibrahih3/projects/scagent-sdk
 source setup_gpu.sh
-scagent start
+scagent-sdk mcp        # stdio MCP server; an MCP client (Claude Code, Codex, OpenCode) starts it
 ```
 
 Before finishing a scientific or environment change, run the baseline in `AGENTS.md`, inspect the

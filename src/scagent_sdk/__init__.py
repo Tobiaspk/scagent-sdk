@@ -1,4 +1,4 @@
-"""Independent, skill-driven single-cell analysis agent runtime."""
+"""Skill-driven single-cell analysis served to any MCP client."""
 
 from .session import AnalysisSession
 

@@ -7,9 +7,8 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-from scagent_sdk.contracts.events import utc_now
 from scagent_sdk.output_view import refresh_output_view
-from scagent_sdk.runtime.resume import ResumePlan, ResumePreference, plan_resume
+from scagent_sdk.state.handoff import resume_context
 from scagent_sdk.state.store import SessionStore
 
 
@@ -85,49 +84,12 @@ class AnalysisSession:
             actor=actor,
         )
 
-    def bind_runtime(
-        self,
-        *,
-        runtime: str,
-        runtime_session_id: str,
-        model_profile: str,
-        model_profile_fingerprint: str | None = None,
-        transport: str,
-        model: str | None = None,
-    ) -> None:
-        current_history = self.store.state.runtime.get("history", [])
-        history = list(current_history) if isinstance(current_history, list) else []
-        binding = {
-            "runtime": runtime,
-            "runtime_session_id": runtime_session_id,
-            "model_profile": model_profile,
-            "model_profile_fingerprint": model_profile_fingerprint,
-            "transport": transport,
-            "model": model,
-            "bound_at": utc_now(),
-        }
-        history.append(binding)
-        self.store.record(
-            "runtime.bound",
-            payload=binding,
-            state_patch={"runtime": {"active": binding, "history": history}},
-        )
+    def handoff(self) -> str:
+        """A bounded, decision-ready summary of this analysis for a new conversation."""
 
-    def plan_resume(
-        self,
-        *,
-        runtime: str,
-        model_profile: str,
-        model_profile_fingerprint: str | None = None,
-        preference: ResumePreference = ResumePreference.AUTO,
-    ) -> ResumePlan:
-        return plan_resume(
+        return resume_context(
             self.store.metadata,
             self.store.state,
-            runtime=runtime,
-            model_profile=model_profile,
-            model_profile_fingerprint=model_profile_fingerprint,
-            preference=preference,
             events=self.store.events(),
             session_dir=self.directory,
         )
