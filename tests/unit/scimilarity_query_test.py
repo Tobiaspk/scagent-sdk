@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from scagent_sdk.capabilities.registry import CapabilityRegistry
+from scagent.capabilities.registry import CapabilityRegistry
 
 HUMAN_ONLY = [f"HGENE{index}" for index in range(200)]
 MOUSE_ONLY = [f"Mgene{index}" for index in range(200)]
@@ -21,7 +21,7 @@ SHARED = ["CD3D", "MS4A1", "LYZ"]
 
 
 def _package() -> Any:
-    root = Path(__file__).parents[2] / ".claude" / "skills"
+    root = Path(__file__).parents[2] / "skills"
     return next(
         package
         for package in CapabilityRegistry(root).discover()
@@ -46,7 +46,6 @@ def _assets() -> dict[str, Any]:
 
     source = (
         Path(__file__).parents[2]
-        / ".claude"
         / "skills"
         / "scimilarity-annotation"
         / "scripts"

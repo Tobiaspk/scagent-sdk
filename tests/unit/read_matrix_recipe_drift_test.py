@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pathlib
 
-SKILLS = pathlib.Path(__file__).parents[2] / ".claude" / "skills"
+SKILLS = pathlib.Path(__file__).parents[2] / "skills"
 
 CANON = (
     'def _read_matrix(path):\n'

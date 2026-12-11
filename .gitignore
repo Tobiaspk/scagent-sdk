@@ -1,7 +1,5 @@
 .venv/
 .venv.legacy-conda*/
-.agent-env.stamp
-.compute-env.stamp
 .pixi/
 __pycache__/
 *.py[cod]
@@ -15,7 +13,8 @@ build/
 *.egg-info/
 sessions/
 tmp/
-scagent/
+/scagent/
+scagent_sessions/
 .env
 .agentic_peer_project.json
 
@@ -27,7 +26,3 @@ scagent/
 docs/
 design/
 claude_update.md
-scripts/*
-!scripts/bootstrap_agent.sh
-!scripts/bootstrap_compute.sh
-!scripts/validate_compute_runtime.py

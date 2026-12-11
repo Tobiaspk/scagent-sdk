@@ -7,11 +7,11 @@ from typing import Any
 
 import pytest
 
-from scagent_sdk.capabilities.registry import CapabilityRegistry
+from scagent.capabilities.registry import CapabilityRegistry
 
 
 def _package() -> Any:
-    skills_root = Path(__file__).parents[2] / ".claude" / "skills"
+    skills_root = Path(__file__).parents[2] / "skills"
     return next(
         package
         for package in CapabilityRegistry(skills_root).discover()
@@ -129,6 +129,7 @@ def test_export_preserves_structure_registers_h5ad_and_verifies_round_trip(
     assert result["artifacts"] == [
         {
             "name": "portable-anndata",
+            "alias": "final-annotated",
             "relative_path": "analysis-result.h5ad",
             "media_type": "application/x-h5ad",
         }

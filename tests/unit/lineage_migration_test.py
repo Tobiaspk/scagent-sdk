@@ -15,14 +15,14 @@ from typing import Any
 
 import pytest
 
-from scagent_sdk.state.lineage import (
+from scagent.state import legacy_v1
+from scagent.state.lineage import (
     active_head,
     ancestry,
-    node_scoped_roots,
     rebuild_forest,
     resolve_node_facts,
 )
-from scagent_sdk.state.store import SessionStore, apply_merge_patch
+from scagent.state.store import SessionStore, apply_merge_patch
 
 _REFERENCE_SESSION = Path(__file__).parents[2] / "sessions" / "run_20260727T052254Z_58b435"
 
@@ -501,7 +501,8 @@ def test_the_reference_session_facts_survive_reconstruction() -> None:
     )
 
     recorded = json.loads((_REFERENCE_SESSION / "state.json").read_text())["facts"]
-    expected = {key: value for key, value in recorded.items() if key in node_scoped_roots()}
+    node_roots = {root for root, scope in legacy_v1.FACT_SCOPES.items() if scope == "node"}
+    expected = {key: value for key, value in recorded.items() if key in node_roots}
     resolved = resolve_node_facts(forest, active_head(forest), merge=apply_merge_patch)
 
     assert sorted(resolved) == sorted(expected)

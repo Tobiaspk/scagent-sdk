@@ -1,0 +1,30 @@
+{
+  "name": "scagent",
+  "description": "Single-cell RNA-seq analysis with versioned, deterministic steps and a durable record of every analysis",
+  "author": {
+    "name": "scagent contributors"
+  },
+  "userConfig": {
+    "tavily_api_key": {
+      "type": "string",
+      "title": "Tavily API key (optional)",
+      "description": "Enables web research. Leave empty to skip, or put TAVILY_API_KEY in ~/.scagent/.env instead.",
+      "sensitive": true,
+      "default": ""
+    }
+  },
+  "mcpServers": {
+    "scagent": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/sail-mskcc/scagent",
+        "scagent",
+        "mcp"
+      ],
+      "env": {
+        "TAVILY_API_KEY": "${user_config.tavily_api_key}"
+      }
+    }
+  }
+}

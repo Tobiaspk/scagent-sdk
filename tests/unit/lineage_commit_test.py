@@ -14,19 +14,19 @@ from typing import Any
 
 import pytest
 
-from scagent_sdk.capabilities.executor import CapabilityExecutor
-from scagent_sdk.capabilities.registry import CapabilityRegistry
-from scagent_sdk.capabilities.results import capability_artifact_directory_name
-from scagent_sdk.errors import CapabilityExecutionError
-from scagent_sdk.session import AnalysisSession
-from scagent_sdk.state.lineage import (
+from scagent.capabilities.executor import CapabilityExecutor
+from scagent.capabilities.registry import CapabilityRegistry
+from scagent.capabilities.results import capability_artifact_directory_name
+from scagent.errors import CapabilityExecutionError
+from scagent.session import AnalysisSession
+from scagent.state.lineage import (
     active_head,
     ancestry,
     classify_input,
     node_scoped_roots,
     resolve_node_facts,
 )
-from scagent_sdk.state.store import apply_merge_patch
+from scagent.state.store import apply_merge_patch
 
 
 def _skill(root: Path) -> Path:
@@ -41,6 +41,9 @@ def _skill(root: Path) -> Path:
         """\
 schema_version: 1
 skill: {id: matrix, version: "1", description: test}
+facts:
+  {annotation: node, cluster_qc: node, cell_qc: node, batch: node, doublets: node,
+   gene_conversion: session, dataset_contents: session, dataset: session}
 tools:
   - name: make_matrix
     description: write a matrix artifact
@@ -533,13 +536,12 @@ def test_global_facts_match_the_resolved_view_of_the_active_head(tmp_path: Path)
     active = active_head(harness.lineage)
     assert active is not None
     resolved = resolve_node_facts(harness.lineage, active, merge=apply_merge_patch)
-    node_scoped = {
-        key: value for key, value in harness.facts.items() if key in node_scoped_roots()
-    }
+    roots = node_scoped_roots(harness.lineage)
+    node_scoped = {key: value for key, value in harness.facts.items() if key in roots}
     assert node_scoped == resolved
 
 
-def test_unregistered_fact_root_fails_as_a_tool_error_not_a_hook_error(tmp_path: Path) -> None:
+def test_undeclared_fact_root_fails_as_a_tool_error_not_a_commit_error(tmp_path: Path) -> None:
     """Fail closed, but early: the model should see an ordinary tool error it can act on.
 
     Validating only at commit would report the capability as successful and then fail inside
@@ -556,7 +558,7 @@ def test_unregistered_fact_root_fails_as_a_tool_error_not_a_hook_error(tmp_path:
     )
 
     assert response["is_error"] is True
-    assert "unregistered fact root: 'pathways'" in response["error_summary"]
+    assert "fact root 'pathways' has no declared scope" in response["error_summary"]
     # Nothing was staged into state, so the session is untouched.
     assert harness.session.store.state.artifacts == {}
     assert harness.lineage["nodes"] == {}

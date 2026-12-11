@@ -1,0 +1,5 @@
+# Shared reference assets on MSKCC's Iris cluster. `scagent setup --site iris` copies these into
+# ~/.scagent/config.toml so every compute environment and readiness probe sees them.
+[environment]
+SCIMILARITY_MODEL_PATH = "/data1/collab002/sail/shared/models/sci/human_v2"
+SCIMILARITY_MODEL_PATH_MOUSE = "/data1/collab002/sail/shared/models/sci/mouse_v1"

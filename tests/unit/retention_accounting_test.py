@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from scagent_sdk.state.retention import account, propose_prune
+from scagent.state.retention import account, propose_prune
 
 
 def _artifact(root: Path, execution_id: str, *files: tuple[str, int]) -> Path:
@@ -333,8 +333,8 @@ def test_reading_a_checkpoint_does_not_touch_the_session(tmp_path: Path) -> None
     refactor cannot quietly route the report back through a mutating loader.
     """
 
-    from scagent_sdk.session import AnalysisSession
-    from scagent_sdk.state.retention import read_state_without_opening
+    from scagent.session import AnalysisSession
+    from scagent.state.retention import read_state_without_opening
 
     session = AnalysisSession.create(tmp_path / "sessions", title="observed")
     directory = session.directory
@@ -357,7 +357,7 @@ def test_reading_a_checkpoint_does_not_touch_the_session(tmp_path: Path) -> None
 
 
 def test_reading_a_missing_or_corrupt_checkpoint_yields_nothing(tmp_path: Path) -> None:
-    from scagent_sdk.state.retention import read_state_without_opening
+    from scagent.state.retention import read_state_without_opening
 
     assert read_state_without_opening(tmp_path / "absent") == {}
     (tmp_path / "state.json").write_text("{not json", encoding="utf-8")

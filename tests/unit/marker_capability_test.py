@@ -3,11 +3,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from scagent_sdk.capabilities.registry import CapabilityRegistry
+from scagent.capabilities.registry import CapabilityRegistry
 
 
 def _package() -> Any:
-    skills_root = Path(__file__).parents[2] / ".claude" / "skills"
+    skills_root = Path(__file__).parents[2] / "skills"
     return next(
         package
         for package in CapabilityRegistry(skills_root).discover()

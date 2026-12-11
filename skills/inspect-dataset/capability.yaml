@@ -1,0 +1,94 @@
+schema_version: 1
+
+skill:
+  id: inspect-dataset
+  version: "0.3.0"
+  description: Establish deterministic file or Zarr identity and report AnnData contents before scientific analysis.
+
+# Facts this skill owns. node: describes one dataset version and moves with it when the analysis
+# switches versions. session: describes the whole analysis.
+facts:
+  dataset: session
+  dataset_contents: session
+  gene_conversion: session
+  reference_runs: session
+
+floors:
+  dataset_identity:
+    reason: The input dataset has no durable byte-level identity.
+    fix: Run inspect_dataset on the active input first.
+    require:
+      - fact: dataset.fingerprint
+
+tools:
+  - name: inspect_dataset
+    description: Inspect a local dataset file or .zarr store, fingerprint it, and record provenance without loading the matrix.
+    entrypoint: scripts/inspect_dataset.py:run
+    environment: current
+    activity_label: Inspecting dataset
+    input_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        path:
+          type: string
+          description: Absolute or working-directory-relative path to a dataset file or .zarr store.
+        hash_mode:
+          type: string
+          enum: [sampled, full]
+          default: sampled
+          description: Sampled hashes a file head/tail or a Zarr manifest plus distributed store members; full hashes every byte.
+      required: [path]
+  - name: describe_dataset
+    description: Report the contents of an H5AD file or .zarr store (shape, X/layer/raw value facts, obs/var columns, embeddings, gene-identifier signals, how grouping columns nest) without the model writing exploratory code. Judgment-free facts only.
+    entrypoint: scripts/describe.py:run
+    environment: gpu-singlecell
+    activity_label: Describing dataset contents
+    input_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        path:
+          type: string
+          description: Absolute or working-directory-relative path to an .h5ad file or .zarr store.
+        max_values:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 10
+          description: Maximum distinct values to list per low-cardinality obs/var column.
+        sample_rows:
+          type: integer
+          minimum: 100
+          maximum: 100000
+          default: 4000
+          description: Rows materialized in memory for matrix value sampling on backed or lazy inputs.
+      required: [path]
+  - name: convert_gene_ids
+    description: Convert var_names to gene symbols (offline, via the dataset's own symbol column) and save a new provenance-bearing AnnData with original IDs preserved. Use when describe_dataset reports Ensembl/Entrez/mixed var_names, before tools that align to a gene-symbol space (annotation, marker overlap, plotting).
+    entrypoint: scripts/convert.py:run
+    environment: gpu-singlecell
+    activity_label: Converting gene identifiers
+    input_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        branch_from: {type: string, description: "Fork an alternative from a recorded version instead of continuing the current one. The active version does not change. Use this to compare alternatives - not to work around a superseded path."}
+        path:
+          type: string
+          description: Absolute or working-directory-relative path to an .h5ad file or .zarr store.
+        organism:
+          type: string
+          enum: [auto, human, mouse]
+          default: auto
+          description: Species for optional case normalization and mygene scope; auto-detected from identifiers.
+        normalize_case:
+          type: boolean
+          default: false
+          description: Best-effort symbol case for the organism (human UPPER / mouse Title). Prefer reference-vocabulary alignment at annotation time.
+        use_mygene:
+          type: boolean
+          default: false
+          description: Opt-in online Ensembl/Entrez→symbol lookup via mygene.info when no in-file symbol column exists. Fails soft when offline.
+    primary_matrix_input: path
+    primary_matrix_output: gene-symbols

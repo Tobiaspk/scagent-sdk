@@ -7,11 +7,11 @@ from typing import Any
 import numpy as np
 import pytest
 
-from scagent_sdk.capabilities.registry import CapabilityRegistry
+from scagent.capabilities.registry import CapabilityRegistry
 
 
 def _handler(skill_id: str, tool_name: str) -> Any:
-    root = Path(__file__).parents[2] / ".claude" / "skills"
+    root = Path(__file__).parents[2] / "skills"
     package = next(
         package
         for package in CapabilityRegistry(root).discover()
@@ -135,7 +135,7 @@ def test_annotation_surfaces_the_vote_margins_scimilarity_already_computes() -> 
 
 
 def test_annotation_schema_exposes_voting_and_constraint_controls() -> None:
-    root = Path(__file__).parents[2] / ".claude" / "skills"
+    root = Path(__file__).parents[2] / "skills"
     package = next(
         package
         for package in CapabilityRegistry(root).discover()

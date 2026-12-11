@@ -23,9 +23,9 @@ from typing import Any
 import numpy as np
 import pytest
 
-from scagent_sdk.capabilities.registry import CapabilityRegistry
+from scagent.capabilities.registry import CapabilityRegistry
 
-SKILLS = Path(__file__).parents[2] / ".claude" / "skills"
+SKILLS = Path(__file__).parents[2] / "skills"
 
 
 def _globals(skill_id: str, tool_name: str) -> dict[str, Any]:

@@ -9,26 +9,23 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from scagent_sdk.capabilities.registry import CapabilityRegistry
+from scagent.capabilities.registry import CapabilityRegistry
+from scagent.server.app import base_instructions
+from scagent.server.skills import SkillCatalog
 
 ROOT = Path(__file__).parents[2]
-SKILLS_ROOT = ROOT / ".claude" / "skills"
-BASE_PROMPT = ROOT / "configs" / "models" / "prompts" / "base.md"
+SKILLS_ROOT = ROOT / "skills"
 # Skills whose tools cannot run without a host asset this project never downloads implicitly.
 ASSET_DEPENDENT_SKILLS = {"celltypist-annotation", "scimilarity-annotation"}
 
 
-def test_base_instructions_name_every_executable_skill() -> None:
-    prompt = BASE_PROMPT.read_text(encoding="utf-8")
+def test_every_executable_skill_is_declared_to_the_model() -> None:
+    """Skills reach the model through the skills extension and read_skill, not a hand list."""
+
+    declared = set(SkillCatalog(CapabilityRegistry(SKILLS_ROOT)).names())
     packages = CapabilityRegistry(SKILLS_ROOT).discover()
 
-    unnamed = sorted(
-        package.manifest.skill_id
-        for package in packages
-        if package.manifest.skill_id not in prompt
-    )
-
-    assert unnamed == []
+    assert {package.manifest.skill_id for package in packages} <= declared
 
 
 def test_asset_dependent_skills_declare_a_readiness_probe() -> None:
@@ -44,7 +41,7 @@ def test_asset_dependent_skills_declare_a_readiness_probe() -> None:
 
 
 def test_base_instructions_forbid_discovering_capabilities_by_searching_the_host() -> None:
-    prompt = BASE_PROMPT.read_text(encoding="utf-8")
+    prompt = base_instructions()
 
-    assert "Never search the filesystem" in prompt
-    assert "local-prerequisite inventory" in prompt
+    assert "never search the filesystem" in prompt.lower()
+    assert "describe_host" in prompt

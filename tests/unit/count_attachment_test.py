@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from scagent_sdk.capabilities.registry import CapabilityRegistry
+from scagent.capabilities.registry import CapabilityRegistry
 
 
 class _Names(list[str]):
@@ -30,7 +30,7 @@ class _FakeAnnData:
 
 
 def _globals() -> dict[str, Any]:
-    root = Path(__file__).parents[2] / ".claude" / "skills"
+    root = Path(__file__).parents[2] / "skills"
     package = next(
         package
         for package in CapabilityRegistry(root).discover()
@@ -41,7 +41,7 @@ def _globals() -> dict[str, Any]:
 
 
 def test_manifest_exposes_additive_count_attachment() -> None:
-    root = Path(__file__).parents[2] / ".claude" / "skills"
+    root = Path(__file__).parents[2] / "skills"
     package = next(
         package
         for package in CapabilityRegistry(root).discover()

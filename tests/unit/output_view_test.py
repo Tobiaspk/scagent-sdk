@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from scagent_sdk.output_view import OUTPUT_DIRECTORIES, refresh_output_view
-from scagent_sdk.session import AnalysisSession
+from scagent.output_view import OUTPUT_DIRECTORIES, refresh_output_view
+from scagent.session import AnalysisSession
 
 
 def _commit_artifact(
@@ -110,7 +110,7 @@ def test_new_session_has_empty_browsable_output_surface(tmp_path: Path) -> None:
         assert (session.directory / directory).is_dir()
     assert (session.directory / "data" / "intermediates").is_dir()
     index = json.loads((session.directory / "outputs.json").read_text())
-    assert index["generator"] == "scagent-sdk"
+    assert index["generator"] == "scagent"
     assert all(not entries for entries in index["categories"].values())
     assert "# Session outputs" in (session.directory / "outputs.md").read_text()
 

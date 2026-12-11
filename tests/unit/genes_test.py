@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 _GENES_PATH = (
-    Path(__file__).parents[2] / ".claude" / "skills" / "inspect-dataset" / "scripts" / "genes.py"
+    Path(__file__).parents[2] / "skills" / "inspect-dataset" / "scripts" / "genes.py"
 )
 
 

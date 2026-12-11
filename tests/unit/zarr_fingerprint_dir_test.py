@@ -12,7 +12,7 @@ import pathlib
 
 import pytest
 
-SKILLS = pathlib.Path(__file__).parents[2] / ".claude" / "skills"
+SKILLS = pathlib.Path(__file__).parents[2] / "skills"
 FINGERPRINT_SKILLS = {
     "doublets": "doublet-evidence/scripts/doublets.py",
     "cluster_qc_evaluate": "cluster-qc/scripts/evaluate.py",

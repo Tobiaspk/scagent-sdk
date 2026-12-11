@@ -6,11 +6,11 @@ from typing import Any
 
 import pytest
 
-from scagent_sdk.capabilities.registry import CapabilityRegistry
+from scagent.capabilities.registry import CapabilityRegistry
 
 
 def _packages() -> dict[str, Any]:
-    root = Path(__file__).parents[2] / ".claude" / "skills"
+    root = Path(__file__).parents[2] / "skills"
     return {package.manifest.skill_id: package for package in CapabilityRegistry(root).discover()}
 
 

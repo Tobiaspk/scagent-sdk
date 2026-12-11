@@ -2,8 +2,8 @@
 
 # Claude Code project context
 
-This repository is the active implementation of `scagent-sdk`, an independent, skill-driven
-single-cell RNA-seq analysis agent. The product goal is flexible model reasoning plus
+This repository is `scagent`, an independent, skill-driven single-cell RNA-seq analysis tool served
+to any MCP client (Claude Code, Codex, OpenCode). The product goal is flexible model reasoning plus
 deterministic scientific execution and identity-aware state floors—not a fixed DAG and not a new
 giant prompt or tools module.
 
@@ -14,8 +14,8 @@ giant prompt or tools module.
 2. `design/architecture.md` — durable-session, runtime, capability, and floor architecture.
 3. `docs/skill-catalog.md` — current skill taxonomy, tools, environments, floors, and maturity.
 4. `docs/scientific-parity.md` — legacy scientific responsibilities and remaining migration gaps.
-5. The complete focused skill package being changed: `SKILL.md`, `capability.yaml`, `scripts/`,
-   `references/`, `evals/`, and tests.
+5. The complete skill package being changed, under `skills/`: `SKILL.md`, `capability.yaml`,
+   `scripts/`, `references/`, `evals/`, and tests.
 
 Use `docs/handoff.md` as detailed historical context, not as the first or only status source.
 
@@ -24,7 +24,7 @@ Use `docs/handoff.md` as detailed historical context, not as the first or only s
 - The active repository is `/home/ibrahih3/projects/scagent-sdk` on Iris.
 - Legacy `/data1/peerd/ibrahih3/cs_agent/scagent`, BioNeMo contributed skills, and
   `/home/ibrahih3/projects/sdk-floor-proto` are read-only design/science references. Never import,
-  invoke, vendor, or require legacy `scagent` at runtime.
+  invoke, vendor, or require the legacy cs_agent `scagent` package at runtime.
 - Put scientific implementation beside its focused skill. Keep base model instructions concise.
 - Floors enforce consequential state predicates; they do not prescribe normal tool order.
 - Treat deterministic tests, live compute, model behavior, and biological generality as four
@@ -37,8 +37,9 @@ Use `docs/handoff.md` as detailed historical context, not as the first or only s
 
 ```bash
 cd /home/ibrahih3/projects/scagent-sdk
-source setup_gpu.sh
-scagent start
+uv sync --all-extras && source .venv/bin/activate
+scagent setup --site iris   # once per machine; reuses runtimes that are already built
+scagent mcp                 # stdio MCP server; an MCP client starts it
 ```
 
 Before finishing a scientific or environment change, run the baseline in `AGENTS.md`, inspect the
