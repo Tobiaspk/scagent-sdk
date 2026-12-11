@@ -17,7 +17,7 @@
     "scagent": {
       "command": "uvx",
       "args": [
-        "scagent",
+        "sc-agent",
         "mcp"
       ],
       "env": {

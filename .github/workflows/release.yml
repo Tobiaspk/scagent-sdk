@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/scagent
+      url: https://pypi.org/p/sc-agent
     permissions:
       id-token: write
     steps:

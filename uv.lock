@@ -1719,7 +1719,7 @@ wheels = [
 ]
 
 [[package]]
-name = "scagent"
+name = "sc-agent"
 source = { editable = "." }
 dependencies = [
     { name = "mcp" },

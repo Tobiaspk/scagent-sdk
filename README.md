@@ -13,10 +13,12 @@ pick it up where the last one stopped.
 You need [uv](https://docs.astral.sh/uv/) and, for the compute environments,
 [Pixi](https://pixi.sh). scagent runs on Linux (x86-64 or ARM) and macOS 14+ on Apple silicon.
 
+On PyPI the package is called `sc-agent`; the command it installs, and everything else, is `scagent`.
+
 **1. Build the compute environments** (once per machine, and again after upgrading):
 
 ```bash
-uvx scagent setup
+uvx sc-agent setup
 ```
 
 This builds what the machine can run: RAPIDS single-cell, scVI and CellBender where CUDA is
@@ -31,10 +33,10 @@ models, so nothing is built.
 
 ```bash
 # Claude Code
-claude mcp add scagent -- uvx scagent mcp
+claude mcp add scagent -- uvx sc-agent mcp
 
 # Codex
-codex mcp add scagent -- uvx scagent mcp
+codex mcp add scagent -- uvx sc-agent mcp
 ```
 
 Codex asks you to approve each scagent call. To allow them all, add
@@ -47,7 +49,7 @@ OpenCode, in `opencode.json`:
   "mcp": {
     "scagent": {
       "type": "local",
-      "command": ["uvx", "scagent", "mcp"]
+      "command": ["uvx", "sc-agent", "mcp"]
     }
   }
 }
@@ -63,8 +65,8 @@ Claude Code can also install it as a plugin, which adds a `/scagent:setup` comma
 
 **3. Open your agent in a project folder and ask for an analysis.**
 
-`uvx` keeps using the version it first installed. To upgrade, use `uvx scagent@latest` once; to
-keep an analysis reproducible, pin a release in the command, for example `uvx scagent@0.2.0 mcp`.
+`uvx` keeps using the version it first installed. To upgrade, use `uvx sc-agent@latest` once; to
+keep an analysis reproducible, pin a release in the command, for example `uvx sc-agent@0.2.0 mcp`.
 
 ## What your agent gets
 
