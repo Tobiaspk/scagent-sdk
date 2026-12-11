@@ -22,6 +22,7 @@ tmp/
 .DS_Store
 
 # kept local, not published
+CLAUDE.local.md
 docs/
 design/
 claude_update.md
