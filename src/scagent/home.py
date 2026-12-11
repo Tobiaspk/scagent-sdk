@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 import tempfile
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -135,7 +135,7 @@ class HostConfig:
             runtimes=self.runtimes,
             environment=self.environment,
             envs_dir=self.envs_dir,
-            written_at=datetime.now(UTC).isoformat(timespec="seconds"),
+            written_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         )
         with tempfile.NamedTemporaryFile(
             "w", dir=target.parent, delete=False, encoding="utf-8", suffix=".tmp"

@@ -3,13 +3,24 @@ requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
 [project]
-name = "scagent"
+name = "sc-agent"
 dynamic = ["version"]
 description = "Skill-driven single-cell RNA-seq analysis served to any MCP client"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "Apache-2.0" }
-authors = [{ name = "scagent contributors" }]
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Hussen Mohammed Ibrahim" }]
+keywords = ["single-cell", "scRNA-seq", "bioinformatics", "mcp", "agents"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
 dependencies = [
   "mcp>=2.3,<3",
   "numpy>=2.0",
@@ -29,8 +40,15 @@ dev = [
   "types-pyyaml>=6.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/sail-mskcc/scagent"
+Repository = "https://github.com/sail-mskcc/scagent"
+Issues = "https://github.com/sail-mskcc/scagent/issues"
+
 [project.scripts]
 scagent = "scagent.cli:main"
+# Matches the PyPI name, so `uvx sc-agent ...` runs it.
+sc-agent = "scagent.cli:main"
 
 [tool.hatch.version]
 path = "src/scagent/__init__.py"

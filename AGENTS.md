@@ -65,6 +65,17 @@ environment behavior change.
   defects, and immediate priorities. Use `docs/handoff.md` for detailed historical context and
   `docs/skill-catalog.md` for the current capability taxonomy.
 
+## Releasing
+
+1. Set the new version in `src/scagent/__init__.py`, and bump each changed skill's version in its
+   `capability.yaml`.
+2. Merge to `main` with checks passing.
+3. Tag and push: `git tag v0.2.1 && git push origin v0.2.1`. The release workflow checks that the
+   tag matches the version, builds, smoke-tests the wheel, publishes to PyPI and creates a GitHub
+   release.
+4. If the release changed a compute runtime's pinned packages, run `scagent setup --site iris` once
+   to build the new runtime in the shared Iris folder.
+
 ## Git
 
 Do not commit or push unless the user asks.

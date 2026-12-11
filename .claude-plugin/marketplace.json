@@ -1,6 +1,6 @@
 {
   "name": "scagent",
-  "owner": { "name": "scagent contributors" },
+  "owner": { "name": "Hussen Mohammed Ibrahim" },
   "plugins": [
     {
       "name": "scagent",
