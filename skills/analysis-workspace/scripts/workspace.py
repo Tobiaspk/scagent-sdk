@@ -114,8 +114,8 @@ def run_shell_command(arguments: dict[str, Any], context: Any) -> dict[str, Any]
     timeout = int(arguments.get("timeout_seconds", 600))
     started = time.monotonic()
     # The capability worker already provides the locked scientific environment. Starting a login
-    # shell needlessly reruns Iris profile initialization (~5 seconds per command in the live
-    # environment) and can overwrite that environment. Use a plain shell with explicit pipefail.
+    # shell needlessly reruns the user's profile initialization (seconds per command on a busy
+    # cluster login) and can overwrite that environment. Use a plain shell with explicit pipefail.
     completed = subprocess.run(
         ["bash", "-c", "set -o pipefail\n" + command],
         cwd=cwd,

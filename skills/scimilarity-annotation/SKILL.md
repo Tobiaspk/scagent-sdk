@@ -51,7 +51,7 @@ symbol case to the exact model vocabulary.
   conventional mouse casing. Mouse Ensembl IDs such as `ENSMUSG00000059552` similarly need a
   symbol mapping.
 
-The configured human model on Iris is selected by `SCIMILARITY_MODEL_PATH`; mouse uses
+The configured human model is selected by `SCIMILARITY_MODEL_PATH`; mouse uses
 `SCIMILARITY_MODEL_PATH_MOUSE`. An explicit `model_path` overrides either setting. Which organism
 models are actually present, their reference vocabulary sizes, and whether each one carries a
 cell-search index are stated in the local-prerequisite inventory in your instructions; do not

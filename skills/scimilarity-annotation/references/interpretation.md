@@ -124,7 +124,7 @@ query data is itself part of the reference, its own study dominates the neighbor
 is circular; the tutorials filter the query study out for exactly this reason. A query whose
 neighbors are entirely excluded is reported with a warning rather than as a weak match.
 
-Measured cost against the 42.9M-cell human atlas on Iris, all at k=100. Loading the index takes
+Measured cost against the 42.9M-cell human atlas on one cluster node, all at k=100. Loading the index takes
 82-88 s and peaks near 84 GiB resident — the 46.9 GiB neighbor index plus the full reference
 metadata table, which SCimilarity loads eagerly. After that, per query: **55 s** for a centroid
 with coherence, **6.2 s** for a centroid without it (identical composition and distances), and

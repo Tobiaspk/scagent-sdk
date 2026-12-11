@@ -1,4 +1,4 @@
-"""Auditable custom Python for trusted in-process Iris execution."""
+"""Auditable custom Python for trusted, non-sandboxed execution."""
 
 from __future__ import annotations
 

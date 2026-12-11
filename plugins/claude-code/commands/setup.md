@@ -7,7 +7,8 @@ Set up scagent's compute environments with `scagent setup`.
 1. Explain that setup builds the scientific environments this machine needs (RAPIDS where CUDA is
    available, a CPU stack otherwise), takes several GB, and can take a while the first time. Ask
    where to put them: the default is `~/.scagent/envs`; on clusters with small home quotas suggest
-   a project or software volume. On MSKCC's Iris, also pass `--site iris`.
+   a project or software volume. If the user's group keeps a scagent site file on a shared
+   cluster, pass `--site <that file>` instead: it reuses the group's environments.
 2. Show the plan first, then build, running the second command in the background:
 
    ```bash

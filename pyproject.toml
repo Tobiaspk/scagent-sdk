@@ -53,6 +53,10 @@ sc-agent = "scagent.cli:main"
 [tool.hatch.version]
 path = "src/scagent/__init__.py"
 
+[tool.hatch.build.targets.sdist]
+# Notes for coding agents working in this repository; not part of the package.
+exclude = ["AGENTS.md", "CLAUDE.md"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/scagent"]
 

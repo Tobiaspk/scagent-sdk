@@ -57,8 +57,9 @@ uvx sc-agent setup
 This builds the scientific environments the machine can run (RAPIDS single-cell, scVI and
 CellBender where CUDA is available, the same steps on CPU otherwise) and checks each one. They take
 several GB in `~/.scagent/envs`; `--envs-dir` puts them elsewhere and `--dry-run` shows the plan
-first. On a cluster that keeps a shared, already-built setup, `--site <name>` uses it instead, so
-nothing is built. Until setup has run, scagent still starts and tells your agent what is missing.
+first. If your group keeps a scagent site file on a shared cluster, `--site <site file>` uses its
+already-built environments and reference models instead, so nothing is built. Until setup has run,
+scagent still starts and tells your agent what is missing.
 
 **3. Ask for an analysis of your data.**
 

@@ -42,24 +42,21 @@ class SetupOptions:
 
 @dataclass(frozen=True)
 class Site:
-    """Shared settings for one place scagent runs, such as a cluster (``compute/sites/*.toml``)."""
+    """Settings a group shares on one cluster or server, kept in a site file that group maintains.
+
+    A site file is TOML: ``envs_dir`` names a folder where the runtimes are already built, and
+    ``[environment]`` holds variables every compute environment receives, such as reference model
+    paths. It lives with that group, not in scagent.
+    """
 
     environment: dict[str, str]
-    # Where that place's runtimes are already built, readable by everyone who uses it.
     envs_dir: Path | None = None
 
 
-def _site(name: str) -> Site:
-    """A shipped site (``--site iris``) or a site file the user names."""
-
-    path = Path(name).expanduser()
+def _site(path_text: str) -> Site:
+    path = Path(path_text).expanduser()
     if not path.is_file():
-        path = resources.compute_dir() / "sites" / f"{name}.toml"
-    if not path.is_file():
-        known = sorted(item.stem for item in (resources.compute_dir() / "sites").glob("*.toml"))
-        raise EnvironmentProfileError(
-            f"no site named {name!r}; known sites: {', '.join(known) or 'none'}"
-        )
+        raise EnvironmentProfileError(f"site file not found: {path}")
     raw = tomli.loads(path.read_text(encoding="utf-8"))
     values = raw.get("environment") or {}
     if not isinstance(values, dict):
