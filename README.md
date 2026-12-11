@@ -8,28 +8,14 @@ Every analysis lives in `scagent_sessions/` in your project folder: the events, 
 graph of dataset versions, and every artifact and figure. Any conversation, in any client, can
 pick it up where the last one stopped.
 
-## Install
+## Get started
 
-You need [uv](https://docs.astral.sh/uv/) and, for the compute environments,
-[Pixi](https://pixi.sh). scagent runs on Linux (x86-64 or ARM) and macOS 14+ on Apple silicon.
+scagent runs inside your agent: you add it once, and the agent starts it whenever it needs it.
+There is nothing to install by hand. You need [uv](https://docs.astral.sh/uv/), and, except on
+MSKCC's Iris, [Pixi](https://pixi.sh). scagent runs on Linux (x86-64 or ARM) and macOS 14+ on Apple
+silicon.
 
-On PyPI the package is called `sc-agent`; the command it installs, and everything else, is `scagent`.
-
-**1. Build the compute environments** (once per machine, and again after upgrading):
-
-```bash
-uvx sc-agent setup
-```
-
-This builds what the machine can run: RAPIDS single-cell, scVI and CellBender where CUDA is
-available, the same steps on CPU otherwise. Each step is checked when the build finishes. The
-environments take several GB in `~/.scagent/envs`; `--envs-dir` puts them elsewhere, and `--dry-run`
-shows the plan first. Upgrading rebuilds only environments whose pinned packages changed.
-
-On MSKCC's Iris, add `--site iris`: it uses the Pe'er lab's shared environments and reference
-models, so nothing is built.
-
-**2. Add scagent to your agent:**
+**1. Add scagent to your agent.**
 
 ```bash
 # Claude Code
@@ -38,9 +24,6 @@ claude mcp add scagent -- uvx sc-agent mcp
 # Codex
 codex mcp add scagent -- uvx sc-agent mcp
 ```
-
-Codex asks you to approve each scagent call. To allow them all, add
-`default_tools_approval_mode = "approve"` under `[mcp_servers.scagent]` in `~/.codex/config.toml`.
 
 OpenCode, in `opencode.json`:
 
@@ -55,18 +38,37 @@ OpenCode, in `opencode.json`:
 }
 ```
 
-Desktop apps that do not read your shell's `PATH` need the full path to `uvx` (see `which uvx`).
-
 Claude Code can also install it as a plugin, which adds a `/scagent:setup` command:
 
 ```text
 /plugin install scagent --marketplace sail-mskcc/scagent
 ```
 
+Codex asks you to approve each scagent call; to allow them all, add
+`default_tools_approval_mode = "approve"` under `[mcp_servers.scagent]` in `~/.codex/config.toml`.
+Desktop apps that do not read your shell's `PATH` need the full path to `uvx` (see `which uvx`).
+
+**2. Set up the machine once.**
+
+```bash
+uvx sc-agent setup                 # on MSKCC's Iris: uvx sc-agent setup --site iris
+```
+
+This builds the scientific environments the machine can run (RAPIDS single-cell, scVI and
+CellBender where CUDA is available, the same steps on CPU otherwise) and checks each one. They take
+several GB in `~/.scagent/envs`; `--envs-dir` puts them elsewhere and `--dry-run` shows the plan
+first. On Iris, `--site iris` uses the Pe'er lab's shared environments and reference models, so it
+builds nothing and takes seconds. Until setup has run, scagent still starts and tells your agent
+what is missing.
+
 **3. Open your agent in a project folder and ask for an analysis.**
 
-`uvx` keeps using the version it first installed. To upgrade, use `uvx sc-agent@latest` once; to
-keep an analysis reproducible, pin a release in the command, for example `uvx sc-agent@0.2.0 mcp`.
+On PyPI the package is called `sc-agent`; the command and everything else is `scagent`. The
+version comes from the command you gave your agent: `uvx sc-agent mcp` keeps the version `uvx`
+first fetched, `uvx sc-agent@latest mcp` checks for a newer release each time the agent starts it,
+and `uvx sc-agent@0.2.0 mcp` pins one release for a reproducible analysis. If you also want the
+`scagent` command in a terminal (to list analyses, for example), `uv tool install sc-agent` or
+`pip install sc-agent` puts it on your `PATH`.
 
 ## What your agent gets
 
