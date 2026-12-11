@@ -26,11 +26,6 @@ from scagent.state.retention import propose_prune, read_state_without_opening
 from scagent.state.store import SessionStore
 
 
-def _default_sessions_root() -> Path:
-    configured = os.environ.get("SCAGENT_SESSIONS_DIR")
-    return Path(configured).expanduser() if configured else Path.cwd() / "scagent_sessions"
-
-
 def _load_environment_files() -> None:
     """Secrets such as TAVILY_API_KEY: $SCAGENT_ENV_FILE, else ~/.scagent/.env, else a checkout's.
 
@@ -59,9 +54,18 @@ def _default_skills_root() -> Path:
     return Path(configured).expanduser() if configured else resources.skills_root()
 
 
-def _sessions_root(args: argparse.Namespace) -> Path:
-    value = getattr(args, "sessions_root", None)
-    return Path(value).expanduser() if value else _default_sessions_root()
+def _analysis_folder(args: argparse.Namespace, analysis_id: str) -> Path:
+    """An analysis folder: under --sessions-root when given, else wherever the index says."""
+
+    from scagent.server.analyses import indexed_folders
+
+    root = getattr(args, "sessions_root", None)
+    if root:
+        return Path(root).expanduser().resolve() / analysis_id
+    folder = indexed_folders().get(analysis_id)
+    if folder is None:
+        raise ScagentError(f"no known analysis {analysis_id!r}; pass --sessions-root")
+    return folder
 
 
 def _skills_root(args: argparse.Namespace) -> Path:
@@ -90,19 +94,24 @@ def _print_json(value: Any) -> None:
 
 
 def _cmd_session_new(args: argparse.Namespace) -> int:
-    session = AnalysisSession.create(_sessions_root(args), title=args.title)
+    session = AnalysisSession.create(Path(args.sessions_root).expanduser(), title=args.title)
     _print_json(session.summary())
     return 0
 
 
 def _cmd_session_list(args: argparse.Namespace) -> int:
-    items = [item.to_dict() for item in SessionStore.list_sessions(_sessions_root(args))]
-    _print_json(items)
+    from scagent.server.analyses import AnalysisCatalog
+
+    if args.sessions_root:
+        _print_json([item.to_dict() for item in SessionStore.list_sessions(args.sessions_root)])
+    else:
+        _print_json(AnalysisCatalog().list())
     return 0
 
 
 def _cmd_session_show(args: argparse.Namespace) -> int:
-    session = AnalysisSession.resume(_sessions_root(args), args.session_id)
+    folder = _analysis_folder(args, args.session_id)
+    session = AnalysisSession.resume(folder.parent, folder.name)
     value = session.summary()
     value["events"] = [event.to_dict() for event in session.store.events()]
     _print_json(value)
@@ -121,19 +130,22 @@ def _cmd_session_storage(args: argparse.Namespace) -> int:
     correctly still misleads.
     """
 
-    root = _sessions_root(args)
-    session_ids = (
-        [args.session_id]
-        if args.session_id
-        else [item.session_id for item in SessionStore.list_sessions(root)]
-    )
+    from scagent.server.analyses import indexed_folders
+
+    if args.session_id:
+        folders = [_analysis_folder(args, args.session_id)]
+    elif args.sessions_root:
+        root = Path(args.sessions_root).expanduser().resolve()
+        folders = [root / item.session_id for item in SessionStore.list_sessions(root)]
+    else:
+        folders = list(indexed_folders().values())
     reports = []
-    for session_id in session_ids:
-        state = read_state_without_opening(root.expanduser() / session_id)
+    for folder in folders:
+        state = read_state_without_opening(folder)
         reports.append(
             propose_prune(
-                root.expanduser() / session_id,
-                session_id=session_id,
+                folder,
+                session_id=folder.name,
                 lineage=state.get("lineage") or {},
                 artifacts=state.get("artifacts") or {},
             ).to_dict()
@@ -173,7 +185,8 @@ def _cmd_session_storage(args: argparse.Namespace) -> int:
 
 
 def _cmd_session_fork(args: argparse.Namespace) -> int:
-    session = AnalysisSession.resume(_sessions_root(args), args.session_id)
+    folder = _analysis_folder(args, args.session_id)
+    session = AnalysisSession.resume(folder.parent, folder.name)
     forked = session.fork(title=args.title, session_id=args.new_session_id)
     _print_json(forked.summary())
     return 0
@@ -243,7 +256,7 @@ def _cmd_doctor_environment(args: argparse.Namespace) -> int:
 def _add_sessions_root(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--sessions-root",
-        help="session storage directory (default: $SCAGENT_SESSIONS_DIR or ./scagent_sessions)",
+        help="a folder holding analyses (default: every analysis scagent knows about)",
     )
 
 
@@ -277,7 +290,6 @@ def _build_server(args: argparse.Namespace) -> Any:
     registry = CapabilityRegistry(_skills_root(args))
     packages = registry.discover()
     catalog = AnalysisCatalog(
-        _sessions_root(args),
         environment_broker=broker,
         readiness=probe_packages(packages, broker=broker),
         environments=probe_environments(packages, broker=broker),
@@ -313,7 +325,6 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
 
 def _add_server_options(parser: argparse.ArgumentParser) -> None:
-    _add_sessions_root(parser)
     _add_skills_root(parser)
     _add_environments_file(parser)
 
@@ -337,7 +348,7 @@ def _parser() -> argparse.ArgumentParser:
 
     new = actions.add_parser("new", help="create an analysis")
     new.add_argument("--title", required=True)
-    _add_sessions_root(new)
+    new.add_argument("--sessions-root", required=True, help="the folder to create it in")
     new.set_defaults(handler=_cmd_session_new)
 
     listing = actions.add_parser("list", help="list analyses")

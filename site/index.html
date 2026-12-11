@@ -204,7 +204,7 @@
           <button role="tab" aria-selected="false" aria-controls="agent-plugin" id="tab-plugin" tabindex="-1">Claude Code plugin</button>
         </div>
         <div role="tabpanel" id="agent-claude" aria-labelledby="tab-claude">
-          <div class="code"><pre><code>claude mcp add scagent -- uvx sc-agent mcp</code></pre><button class="copy" type="button">Copy</button></div>
+          <div class="code"><pre><code>claude mcp add --scope user scagent -- uvx sc-agent mcp</code></pre><button class="copy" type="button">Copy</button></div>
         </div>
         <div role="tabpanel" id="agent-codex" aria-labelledby="tab-codex" hidden>
           <div class="code"><pre><code>codex mcp add scagent -- uvx sc-agent mcp</code></pre><button class="copy" type="button">Copy</button></div>
@@ -221,7 +221,7 @@
     }
   }
 }</code></pre><button class="copy" type="button">Copy</button></div>
-          <p class="note">Add this to <code>opencode.json</code> in your project or in <code>~/.config/opencode/</code>.</p>
+          <p class="note">Add this to <code>~/.config/opencode/opencode.json</code> to use it everywhere, or to a project's <code>opencode.json</code>.</p>
         </div>
         <div role="tabpanel" id="agent-plugin" aria-labelledby="tab-plugin" hidden>
           <div class="code"><pre><code>/plugin install scagent --marketplace sail-mskcc/scagent</code></pre><button class="copy" type="button">Copy</button></div>
@@ -251,8 +251,8 @@
       </li>
       <li>
         <p class="step-title">Ask for an analysis</p>
-        <p class="step-body">Open your agent in a project folder and describe what you want, for example:</p>
-        <div class="code wrap"><pre><code>Analyze ./pbmc.h5ad: run QC, cluster the cells and annotate cell types.
+        <p class="step-body">Start your agent anywhere and point it at your data, for example:</p>
+        <div class="code wrap"><pre><code>Analyze ~/data/pbmc.h5ad: run QC, cluster the cells and annotate cell types.
 Explain what you find and how confident you are.</code></pre><button class="copy" type="button">Copy</button></div>
       </li>
     </ol>
@@ -268,8 +268,9 @@ Explain what you find and how confident you are.</code></pre><button class="copy
       </div>
       <div>
         <h3>A durable record of every analysis</h3>
-        <p>Each analysis lives in <code>scagent_sessions/</code> in your project: events, state, every
-          dataset version, figure and file. Any conversation, in any agent, can pick it up.</p>
+        <p>Each analysis is kept beside its data, in a <code>scagent/</code> folder next to the dataset:
+          events, state, every dataset version, figure and file. Any conversation, in any agent, can
+          list it and pick it up.</p>
       </div>
       <div>
         <h3>Checks before consequential steps</h3>

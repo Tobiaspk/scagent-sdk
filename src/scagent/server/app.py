@@ -53,21 +53,29 @@ def _analysis_tools(skill_names: list[str]) -> list[types.Tool]:
         types.Tool(
             name="start_analysis",
             description=(
-                "Start a new analysis in this project and make it the open one. Use for a new "
-                "dataset or a deliberately fresh start; to continue earlier work use open_analysis."
+                "Start a new analysis of a dataset and make it this conversation's open analysis. "
+                "It is kept beside the data, in a scagent/ folder next to the dataset. To continue "
+                "earlier work use list_analyses and open_analysis instead."
             ),
             input_schema={
                 "type": "object",
                 "properties": {
-                    "title": {"type": "string", "description": "Short human-readable title."}
+                    "title": {"type": "string", "description": "Short human-readable title."},
+                    "dataset": {
+                        "type": "string",
+                        "description": "Path to the dataset file or folder this analysis is about.",
+                    },
                 },
-                "required": ["title"],
+                "required": ["title", "dataset"],
                 "additionalProperties": False,
             },
         ),
         types.Tool(
             name="list_analyses",
-            description="List the analyses in this project, most recent first, and which is open.",
+            description=(
+                "List every known analysis, wherever its data is, most recent first: its "
+                "dataset, folder, and whether it is open in this conversation."
+            ),
             input_schema=_NO_ARGUMENTS,
         ),
         types.Tool(
@@ -78,8 +86,13 @@ def _analysis_tools(skill_names: list[str]) -> list[types.Tool]:
             ),
             input_schema={
                 "type": "object",
-                "properties": {"analysis_id": {"type": "string"}},
-                "required": ["analysis_id"],
+                "properties": {
+                    "analysis": {
+                        "type": "string",
+                        "description": "An analysis_id from list_analyses, or an analysis folder.",
+                    }
+                },
+                "required": ["analysis"],
                 "additionalProperties": False,
             },
         ),
@@ -271,18 +284,18 @@ class ScagentServer:
     def _analysis_tool(self, name: str, arguments: dict[str, Any]) -> types.CallToolResult:
         catalog = self.catalog
         if name == "start_analysis":
-            session = catalog.start(str(arguments["title"]))
+            session = catalog.start(str(arguments["title"]), str(arguments["dataset"]))
             return _json(
                 {
                     "analysis_id": session.session_id,
-                    "directory": str(session.directory),
+                    "folder": str(session.directory),
                     "open": True,
                 }
             )
         if name == "list_analyses":
-            return _json({"sessions_root": str(catalog.sessions_root), "analyses": catalog.list()})
+            return _json({"analyses": catalog.list()})
         if name == "open_analysis":
-            return _text(catalog.open(str(arguments["analysis_id"])).handoff())
+            return _text(catalog.open(str(arguments["analysis"])).handoff())
         if name == "get_analysis_state":
             return _text(catalog.current()[0].handoff())
         if name == "read_skill":

@@ -4,9 +4,9 @@ Single-cell RNA-seq analysis for the agent you already use: Claude Code, Codex, 
 other MCP client. scagent is an MCP server. Your agent decides what to do and explains it; scagent
 runs each step as a versioned, deterministic capability and keeps a durable record of the analysis.
 
-Every analysis lives in `scagent_sessions/` in your project folder: the events, the state, the
-graph of dataset versions, and every artifact and figure. Any conversation, in any client, can
-pick it up where the last one stopped.
+Every analysis is kept beside its data, in a `scagent/` folder next to the dataset: the events,
+the state, the graph of dataset versions, and every artifact and figure. Any conversation, in any
+client, can list it and pick it up where the last one stopped.
 
 ## Get started
 
@@ -19,7 +19,7 @@ silicon.
 
 ```bash
 # Claude Code
-claude mcp add scagent -- uvx sc-agent mcp
+claude mcp add --scope user scagent -- uvx sc-agent mcp
 
 # Codex
 codex mcp add scagent -- uvx sc-agent mcp
@@ -61,7 +61,11 @@ first. On Iris, `--site iris` uses the Pe'er lab's shared environments and refer
 builds nothing and takes seconds. Until setup has run, scagent still starts and tells your agent
 what is missing.
 
-**3. Open your agent in a project folder and ask for an analysis.**
+**3. Ask for an analysis of your data.**
+
+Start your agent anywhere and point it at a dataset. The analysis is kept in a `scagent/` folder
+beside that dataset; if the data folder is read-only, it goes in `~/.scagent/analyses` instead.
+Ask about earlier work and the agent lists every analysis scagent knows about and reopens one.
 
 On PyPI the package is called `sc-agent`; the command and everything else is `scagent`. The
 version comes from the command you gave your agent: `uvx sc-agent mcp` keeps the version `uvx`
@@ -86,7 +90,9 @@ and `uvx sc-agent@0.2.0 mcp` pins one release for a reproducible analysis. If yo
 
 | Where | What |
 |---|---|
-| `scagent_sessions/` in your project | every analysis: events, state, versions, artifacts, figures |
+| `scagent/` beside each dataset | its analyses: events, state, versions, artifacts, figures |
+| `~/.scagent/analyses.json` | where each analysis is, so earlier work can be found from anywhere |
+| `~/.scagent/analyses/` | analyses of data in read-only folders |
 | `~/.scagent/config.toml` | which environments `scagent setup` built, and machine settings |
 | `~/.scagent/.env` | optional secrets: `TAVILY_API_KEY` enables web research |
 | `~/.scagent/envs/` | the compute environments (or the `--envs-dir` you chose) |
