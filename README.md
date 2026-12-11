@@ -11,9 +11,9 @@ client, can list it and pick it up where the last one stopped.
 ## Get started
 
 scagent runs inside your agent: you add it once, and the agent starts it whenever it needs it.
-There is nothing to install by hand. You need [uv](https://docs.astral.sh/uv/), and, except on
-MSKCC's Iris, [Pixi](https://pixi.sh). scagent runs on Linux (x86-64 or ARM) and macOS 14+ on Apple
-silicon.
+There is nothing to install by hand. You need [uv](https://docs.astral.sh/uv/), and
+[Pixi](https://pixi.sh) to build the scientific environments. scagent runs on Linux (x86-64 or ARM)
+and macOS 14+ on Apple silicon.
 
 **1. Add scagent to your agent.**
 
@@ -51,15 +51,14 @@ Desktop apps that do not read your shell's `PATH` need the full path to `uvx` (s
 **2. Set up the machine once.**
 
 ```bash
-uvx sc-agent setup                 # on MSKCC's Iris: uvx sc-agent setup --site iris
+uvx sc-agent setup
 ```
 
 This builds the scientific environments the machine can run (RAPIDS single-cell, scVI and
 CellBender where CUDA is available, the same steps on CPU otherwise) and checks each one. They take
 several GB in `~/.scagent/envs`; `--envs-dir` puts them elsewhere and `--dry-run` shows the plan
-first. On Iris, `--site iris` uses the Pe'er lab's shared environments and reference models, so it
-builds nothing and takes seconds. Until setup has run, scagent still starts and tells your agent
-what is missing.
+first. On a cluster that keeps a shared, already-built setup, `--site <name>` uses it instead, so
+nothing is built. Until setup has run, scagent still starts and tells your agent what is missing.
 
 **3. Ask for an analysis of your data.**
 
@@ -105,7 +104,7 @@ and `uvx sc-agent@0.2.0 mcp` pins one release for a reproducible analysis. If yo
 ```bash
 git clone git@github.com:sail-mskcc/scagent.git && cd scagent
 uv sync --all-extras
-.venv/bin/scagent setup          # on MSKCC's Iris: --site iris
+.venv/bin/scagent setup
 .venv/bin/python -m pytest
 ```
 

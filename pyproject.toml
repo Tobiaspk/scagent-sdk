@@ -41,7 +41,7 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/sail-mskcc/scagent"
+Homepage = "https://sail-mskcc.github.io/scagent/"
 Repository = "https://github.com/sail-mskcc/scagent"
 Issues = "https://github.com/sail-mskcc/scagent/issues"
 
