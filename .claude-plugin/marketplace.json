@@ -1,11 +1,25 @@
 {
   "name": "scagent",
-  "owner": { "name": "Hussen Mohammed Ibrahim" },
+  "owner": {
+    "name": "Hussen Mohammed Ibrahim"
+  },
+  "metadata": {
+    "description": "scagent: single-cell RNA-seq analysis for the agent you already use"
+  },
   "plugins": [
     {
       "name": "scagent",
       "source": "./plugins/claude-code",
-      "description": "Single-cell RNA-seq analysis with versioned, deterministic steps and a durable record of every analysis"
+      "description": "Single-cell RNA-seq analysis with versioned, deterministic steps and a durable record of every analysis",
+      "homepage": "https://sail-mskcc.github.io/scagent/",
+      "repository": "https://github.com/sail-mskcc/scagent",
+      "license": "Apache-2.0",
+      "keywords": [
+        "single-cell",
+        "scRNA-seq",
+        "bioinformatics",
+        "mcp"
+      ]
     }
   ]
 }
