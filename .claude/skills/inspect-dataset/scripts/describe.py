@@ -22,7 +22,8 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import genes  # noqa: E402  (sibling module; path inserted above)
+import design  # noqa: E402  (sibling module; path inserted above)
+import genes  # noqa: E402
 
 ENSEMBL_HUMAN_RE = re.compile(r"^ENSG\d{6,}")
 ENSEMBL_MOUSE_RE = re.compile(r"^ENSMUSG\d{6,}")
@@ -317,6 +318,15 @@ def _render_markdown(sheet: dict[str, Any]) -> str:
             f"| {name} | {facts['dtype']} | {facts['n_unique']} | "
             f"{facts.get('unique_fraction')} | {summary} |"
         )
+    if sheet.get("design_columns"):
+        lines.extend(["", "## Design columns", ""])
+        lines.extend(f"- `{col}`: {n} groups" for col, n in sheet["design_columns"].items())
+        lines.extend(f"- {text}" for text in sheet.get("design_relations", []))
+        if len(sheet["design_columns"]) > 1:
+            lines.append("- Every other pair of design columns is crossed.")
+        lines.extend(
+            f"- If used as the batch: {text}" for text in sheet.get("integration_effects", [])
+        )
     lines.extend(["", f"Example gene names: {sheet['var_names_examples']}", ""])
     return "\n".join(lines) + "\n"
 
@@ -429,6 +439,17 @@ def run(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
         "obs_names": _obs_names_facts([str(name) for name in adata.obs_names[:50]]),
     }
     sheet["matrix_signals"] = _matrix_signals(x_facts, uns_keys, var_columns)
+    # Which columns could group cells by design and how their groupings nest, so the model can see
+    # what integrating over one would also remove. Facts only: no column is assigned a role.
+    design_cols = design.design_columns(obs_frame)
+    sheet["design_columns"] = {col: int(obs_frame[col].nunique()) for col in design_cols}
+    # Crossed pairs are the uninformative default; report only groupings that coincide or nest.
+    sheet["design_relations"] = [
+        item["text"]
+        for item in design.column_relations(obs_frame, design_cols[:12])
+        if item["relation"] != "crossed"
+    ]
+    sheet["integration_effects"] = design.integration_effects(obs_frame, design_cols[:12])
 
     (context.staging_dir / "dataset-contents.json").write_text(
         json.dumps(sheet, indent=2, sort_keys=True, default=str) + "\n", encoding="utf-8"
@@ -451,12 +472,24 @@ def run(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
             f" {gene_symbols['mt_genes']} MT / {gene_symbols['ribo_genes']} ribosomal gene(s)"
             f" via {gene_symbols['symbol_source']}."
         )
+    design_note = ""
+    if sheet["design_columns"]:
+        design_note = " Design columns: " + ", ".join(
+            f"{col}({n})" for col, n in sheet["design_columns"].items()
+        )
+        if len(sheet["design_columns"]) > 1:
+            design_note += "; " + "; ".join(
+                [*sheet["design_relations"], "every other pair is crossed"]
+            )
+        design_note += "."
+        if sheet["integration_effects"]:
+            design_note += " If used as the batch: " + "; ".join(sheet["integration_effects"]) + "."
     return {
         "schema_version": 1,
         "summary": (
             f"Described {path.name}: {n_obs:,} cells × {n_vars:,} genes, "
             f"{len(layer_names)} layer(s), raw={'yes' if raw_present else 'no'}."
-            f"{counts_note}{symbol_note}"
+            f"{counts_note}{symbol_note}{design_note}"
         ),
         "details": sheet,
         "facts_patch": {"dataset_contents": sheet},

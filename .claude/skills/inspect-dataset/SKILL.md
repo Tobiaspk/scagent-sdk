@@ -44,6 +44,12 @@ counts. Read the value facts — e.g. `all_integer_sample` with no negatives sug
 the dtype is float32; decimals or `log1p_in_uns` suggest normalized data — and the per-column facts
 (a near-`1.0` `unique_fraction` is an identifier, not a label) to reach those conclusions yourself.
 
+It also lists the **design columns** (low-cardinality groupings such as sample, patient, tissue),
+which pairs group the cells identically or nest (every other pair is crossed), and what
+integrating over a column would also remove: if every `sample` has a single `tissue`, correcting
+over `sample` also removes the tissue differences. Use this when choosing a batch or library column and when asking the user about one;
+which column plays which role is still a judgment the tool does not make.
+
 ## `convert_gene_ids` — normalize var_names to gene symbols
 
 Reference tools (SCimilarity, CellTypist), marker overlap, and gene plotting align to a gene-**symbol**
