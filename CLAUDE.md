@@ -1,49 +1,13 @@
 @AGENTS.md
 
-# Claude Code project context
+## Claude Code
 
-This repository is `scagent`, an independent, skill-driven single-cell RNA-seq analysis tool served
-to any MCP client (Claude Code, Codex, OpenCode). The product goal is flexible model reasoning plus
-deterministic scientific execution and identity-aware state floors—not a fixed DAG and not a new
-giant prompt or tools module.
-
-## Read before editing
-
-1. `docs/current-state.md` — authoritative dated status, verified behavior, known defects, and
-   immediate priorities.
-2. `design/architecture.md` — durable-session, runtime, capability, and floor architecture.
-3. `docs/skill-catalog.md` — current skill taxonomy, tools, environments, floors, and maturity.
-4. `docs/scientific-parity.md` — legacy scientific responsibilities and remaining migration gaps.
-5. The complete skill package being changed, under `skills/`: `SKILL.md`, `capability.yaml`,
-   `scripts/`, `references/`, `evals/`, and tests.
-
-Use `docs/handoff.md` as detailed historical context, not as the first or only status source.
-
-## Non-negotiable boundaries
-
-- The active repository is `/home/ibrahih3/projects/scagent-sdk` on Iris.
-- Legacy `/data1/peerd/ibrahih3/cs_agent/scagent`, BioNeMo contributed skills, and
-  `/home/ibrahih3/projects/sdk-floor-proto` are read-only design/science references. Never import,
-  invoke, vendor, or require the legacy cs_agent `scagent` package at runtime.
-- Put scientific implementation beside its focused skill. Keep base model instructions concise.
-- Floors enforce consequential state predicates; they do not prescribe normal tool order.
-- Treat deterministic tests, live compute, model behavior, and biological generality as four
-  distinct validation levels. Never imply one proves another.
-- Preserve durable sessions, exact/reconstructed resume, immutable artifacts, lineage,
-  non-overwrite, environment provenance, and the 48 KiB inline-result limit.
-- Do not commit or push unless the user asks.
-
-## Normal workflow
-
-```bash
-cd /home/ibrahih3/projects/scagent-sdk
-uv sync --all-extras && source .venv/bin/activate
-scagent setup --site iris   # once per machine; reuses runtimes that are already built
-scagent mcp                 # stdio MCP server; an MCP client starts it
-```
-
-Before finishing a scientific or environment change, run the baseline in `AGENTS.md`, inspect the
-actual generated artifacts, and update `docs/current-state.md` plus the relevant catalog/parity
-entry. Start every new task by comparing the requested work with the explicit P0 corrective items
-in `docs/current-state.md`; do not begin a broad rewrite or rerun expensive CellBender/scVI jobs
-without a specific scientific reason.
+- To try the server in Claude Code without touching your own configuration, use a throwaway MCP
+  config and restrict tools to scagent:
+  `claude -p "..." --mcp-config /tmp/scagent-mcp.json --strict-mcp-config --allowedTools "mcp__scagent__*"`,
+  where the JSON is `{"mcpServers": {"scagent": {"command": "<repo>/.venv/bin/scagent", "args": ["mcp"]}}}`.
+  `claude -p` declares no MCP extensions, so it exercises the plain fallbacks (`read_skill`,
+  `get_execution`); an interactive session uses MCP tasks for slow steps.
+- After editing `plugins/` or `.claude-plugin/`, run `claude plugin validate .`.
+- Personal notes for this checkout (local paths, data, private docs) go in `CLAUDE.local.md`,
+  which git ignores.
