@@ -7,10 +7,9 @@ profiles together, and calls cells from their doublet-neighbor scores. It is mos
 heterotypic multiplets. Homotypic doublets can resemble singlets and remain undetected; conversely,
 high-RNA or transitional singlets can be flagged.
 
-The locked implementation is `rapids-singlecell` 0.15.2 in the GPU-required `gpu-singlecell`
-profile. Its installed API performs raw-count filtering, normalization, variable-gene selection,
-simulation, GPU PCA/neighbors, automatic thresholding, and independent execution by `batch_key`.
-The skill does not silently fall back to CPU or to another implementation.
+The implementation is Scrublet from `rapids-singlecell` 0.15.2 or Scanpy in the `gpu-singlecell`
+profile. It performs raw-count filtering, normalization, variable-gene selection, simulation,
+PCA/neighbors, automatic thresholding, and independent execution by `batch_key`.
 
 ## Input contract
 

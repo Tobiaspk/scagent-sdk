@@ -168,6 +168,22 @@ def _gpu_snapshot() -> tuple[int, int | None]:
     return count, max(free) if free else None
 
 
+def _preferred_summary(
+    min_gpu_memory_mb: int, gpu_count: int, gpu_free_mb: int | None, modules: str
+) -> str:
+    """Describe where a GPU-preferred environment will run; it is runnable either way."""
+
+    if gpu_count == 0:
+        return f"no GPU visible, so it runs on CPU; {modules}"
+    if gpu_free_mb is not None and gpu_free_mb < min_gpu_memory_mb:
+        return (
+            f"the largest free GPU has {gpu_free_mb:,} MiB (GPU use needs "
+            f"{min_gpu_memory_mb:,} MiB), so it runs on CPU; {modules}"
+        )
+    free = f"{gpu_free_mb:,} MiB free" if gpu_free_mb is not None else "free memory unknown"
+    return f"{gpu_count} GPU(s), {free}; uses the GPU, with CPU fallback; {modules}"
+
+
 def probe_environments(
     packages: tuple[SkillPackage, ...],
     *,
@@ -218,6 +234,16 @@ def probe_environments(
             )
             continue
         modules = ", ".join(profile.required_modules) or "no declared modules"
+        if profile.gpu_preferred:
+            reports.append(
+                EnvironmentReadiness(
+                    name,
+                    "ready",
+                    _preferred_summary(profile.min_gpu_memory_mb, gpu_count, gpu_free_mb, modules),
+                    skills,
+                )
+            )
+            continue
         if not profile.gpu_required:
             reports.append(EnvironmentReadiness(name, "ready", f"CPU runtime; {modules}", skills))
             continue
@@ -279,7 +305,8 @@ def render_readiness_block(
         lines.append("")
         lines.append(
             "Environment status is structural (configured, interpreter present, GPU visible); "
-            "module imports are verified when a tool actually runs."
+            "module imports are verified when a tool actually runs. GPU/CPU placement is "
+            "automatic; never ask the user to choose it."
         )
         lines.append("")
     if reports:

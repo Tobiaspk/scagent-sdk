@@ -282,7 +282,12 @@ def _environment_broker(profiles: dict[str, Any]) -> Any:
 
 
 def _profile(
-    *, python: Path, gpu_required: bool = False, min_gpu_memory_mb: int = 0, modules: tuple = ()
+    *,
+    python: Path,
+    gpu_required: bool = False,
+    gpu_preferred: bool = False,
+    min_gpu_memory_mb: int = 0,
+    modules: tuple = (),
 ) -> Any:
     return type(
         "Profile",
@@ -290,6 +295,7 @@ def _profile(
         {
             "python": python,
             "gpu_required": gpu_required,
+            "gpu_preferred": gpu_preferred,
             "min_gpu_memory_mb": min_gpu_memory_mb,
             "required_modules": modules,
         },
@@ -430,3 +436,41 @@ def test_rendered_block_covers_environments_and_assets_in_separate_sections() ->
     assert "**gpu-singlecell** — READY: 2 GPU(s) (used by cluster-qc)" in block
     assert "### Skill assets" in block
     assert "**research-web** — PARTIAL" in block
+
+
+def test_gpu_preferred_environment_is_ready_on_cpu_and_says_where_it_runs(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from scagent_sdk.capabilities import readiness as readiness_module
+
+    interpreter = tmp_path / "python"
+    interpreter.write_text("", encoding="utf-8")
+    preferred = _profile(python=interpreter, gpu_preferred=True, min_gpu_memory_mb=4096)
+
+    class Package:
+        manifest = type(
+            "Manifest",
+            (),
+            {
+                "skill_id": "demo",
+                "tools": (type("Tool", (), {"environment": "gpu-env"})(),),
+                "readiness": None,
+            },
+        )()
+
+    def report() -> Any:
+        return readiness_module.probe_environments(
+            (Package(),), broker=_environment_broker({"gpu-env": preferred})
+        )[0]
+
+    monkeypatch.setattr(readiness_module, "_gpu_snapshot", lambda: (0, None))
+    assert report().status == "ready"
+    assert "runs on CPU" in report().summary
+
+    monkeypatch.setattr(readiness_module, "_gpu_snapshot", lambda: (1, 2048))
+    assert report().status == "ready"
+    assert "runs on CPU" in report().summary and "4,096 MiB" in report().summary
+
+    monkeypatch.setattr(readiness_module, "_gpu_snapshot", lambda: (1, 60000))
+    assert report().status == "ready"
+    assert "uses the GPU" in report().summary

@@ -26,13 +26,44 @@ def _write_matrix(adata, path):
         adata.write_h5ad(path, compression="gzip")
 
 
-def _to_gpu(adata: Any) -> None:
+def _single_cell_backend() -> tuple[Any, str]:
+    """Return the single-cell API for this execution and its provenance label.
+
+    The broker picks the GPU when one is usable and otherwise CPU, and passes that choice in
+    SCAGENT_COMPUTE_BACKEND; outside the broker a visible CUDA device decides. rapids_singlecell
+    mirrors Scanpy's API, so callers make the same call on either module.
+    """
+
+    import os
+
+    backend = os.environ.get("SCAGENT_COMPUTE_BACKEND")
+    if backend is None:
+        try:
+            import cupy
+
+            backend = "gpu" if cupy.cuda.runtime.getDeviceCount() > 0 else "cpu"
+        except Exception:  # noqa: BLE001 - no usable CUDA runtime means CPU
+            backend = "cpu"
+    if backend == "gpu":
+        import rapids_singlecell as rsc
+
+        return rsc, "rapids_singlecell"
+    import scanpy as sc
+
+    return sc, "scanpy"
+
+
+def _to_gpu(adata: Any, backend: str) -> None:
+    if backend != "rapids_singlecell":
+        return
     from rapids_singlecell.get import anndata_to_GPU
 
     anndata_to_GPU(adata, convert_all=True)
 
 
-def _to_cpu(adata: Any) -> None:
+def _to_cpu(adata: Any, backend: str) -> None:
+    if backend != "rapids_singlecell":
+        return
     from rapids_singlecell.get import anndata_to_CPU
 
     anndata_to_CPU(adata, convert_all=True)
@@ -79,7 +110,7 @@ def _count_matrix(adata: Any, layer: str | None) -> Any:
 
 
 def normalize_expression(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
-    import rapids_singlecell as rsc
+    api, backend = _single_cell_backend()
 
     path = Path(str(arguments["path"])).expanduser().resolve()
     if not path.exists():
@@ -91,10 +122,10 @@ def normalize_expression(arguments: dict[str, Any], context: Any) -> dict[str, A
     layer = _resolve_layer(adata, layer)
     source_label = "X" if layer is None else f"layer {layer!r}"
     adata.X = _count_matrix(adata, layer).copy()
-    _to_gpu(adata)
-    rsc.pp.normalize_total(adata, target_sum=target_sum)
-    rsc.pp.log1p(adata)
-    _to_cpu(adata)
+    _to_gpu(adata, backend)
+    api.pp.normalize_total(adata, target_sum=target_sum)
+    api.pp.log1p(adata)
+    _to_cpu(adata, backend)
     metadata = dict(adata.uns.get("scagent_sdk", {}))
     cell_set_id = metadata.get("cell_set_id") or _identity(
         "cells", sorted(map(str, adata.obs_names))
@@ -106,7 +137,7 @@ def normalize_expression(arguments: dict[str, Any], context: Any) -> dict[str, A
             "method": "normalize-total-log1p",
             "target_sum": target_sum,
             "counts_layer": layer,
-            "compute_backend": "rapids_singlecell",
+            "compute_backend": backend,
         },
     )
     metadata.update(
@@ -126,7 +157,7 @@ def normalize_expression(arguments: dict[str, Any], context: Any) -> dict[str, A
         "n_cells": int(adata.n_obs),
         "n_genes": int(adata.n_vars),
         "expression_representation_id": representation_id,
-        "compute_backend": "rapids_singlecell",
+        "compute_backend": backend,
     }
     (context.staging_dir / "normalization.json").write_text(
         json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
@@ -173,7 +204,7 @@ def normalize_expression(arguments: dict[str, Any], context: Any) -> dict[str, A
 
 
 def select_hvg(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
-    import rapids_singlecell as rsc
+    api, backend = _single_cell_backend()
 
     path = Path(str(arguments["path"])).expanduser().resolve()
     if not path.exists():
@@ -189,15 +220,15 @@ def select_hvg(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
         raise ValueError(f"layer {layer!r} is absent")
     if batch_key is not None and batch_key not in adata.obs:
         raise ValueError(f"batch key {batch_key!r} is absent")
-    _to_gpu(adata)
-    rsc.pp.highly_variable_genes(
+    _to_gpu(adata, backend)
+    api.pp.highly_variable_genes(
         adata,
         n_top_genes=min(n_top, adata.n_vars),
         flavor=flavor,
         layer=layer,
         batch_key=batch_key,
     )
-    _to_cpu(adata)
+    _to_cpu(adata, backend)
     selected = int(adata.var["highly_variable"].sum())
     if selected < 2:
         raise ValueError("fewer than two highly variable genes were selected")
@@ -212,7 +243,7 @@ def select_hvg(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
             "flavor": flavor,
             "layer": layer,
             "batch_key": batch_key,
-            "compute_backend": "rapids_singlecell",
+            "compute_backend": backend,
         },
     )
     metadata["hvg_id"] = hvg_id
@@ -234,7 +265,7 @@ def select_hvg(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
             "layer": layer,
             "batch_key": batch_key,
             "hvg_id": hvg_id,
-            "compute_backend": "rapids_singlecell",
+            "compute_backend": backend,
         },
         "facts_patch": {
             "analysis": {

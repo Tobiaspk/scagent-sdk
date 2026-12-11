@@ -174,10 +174,18 @@ class EnvironmentProfile:
     runtime: ExecutionRuntime
     timeout_seconds: int = 3600
     gpu_required: bool = False
+    # Use the GPU when ``gpu_count`` devices with ``min_gpu_memory_mb`` free are usable, and
+    # otherwise run the same entrypoints on CPU. The broker decides once per execution and tells
+    # the worker through SCAGENT_COMPUTE_BACKEND.
+    gpu_preferred: bool = False
     gpu_count: int = 0
     min_gpu_memory_mb: int = 0
     environment: dict[str, str] = field(default_factory=dict)
     required_modules: tuple[str, ...] = ()
+    # Python the health probe runs when a GPU is visible. A device count does not show that the
+    # libraries this capability uses have kernels for the GPU's architecture; if the check raises,
+    # the GPU does not count as usable for this capability.
+    gpu_check: str = ""
 
     def validate(self) -> None:
         if not self.name.strip():
@@ -189,6 +197,16 @@ class EnvironmentProfile:
             raise EnvironmentProfileError("GPU resource values must not be negative")
         if self.gpu_required and self.gpu_count < 1:
             raise EnvironmentProfileError("GPU-required environments need gpu_count >= 1")
+        if self.gpu_required and self.gpu_preferred:
+            raise EnvironmentProfileError("gpu_required and gpu_preferred are mutually exclusive")
+        if self.gpu_preferred and self.gpu_count < 1:
+            raise EnvironmentProfileError("GPU-preferred environments need gpu_count >= 1")
+
+    @property
+    def uses_gpu(self) -> bool:
+        """Whether the GPU is measured for this capability, as a requirement or a preference."""
+
+        return self.gpu_required or self.gpu_preferred
 
     @property
     def python(self) -> Path:
@@ -207,6 +225,11 @@ class EnvironmentProfile:
             "environment": self.environment,
             "required_modules": self.required_modules,
         }
+        # Only when set, so profiles that never opt in keep their recorded fingerprints.
+        if self.gpu_preferred:
+            value["gpu_preferred"] = True
+        if self.gpu_check:
+            value["gpu_check"] = self.gpu_check
         encoded = json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
         return "sha256:" + hashlib.sha256(encoded).hexdigest()
 
@@ -304,12 +327,14 @@ class EnvironmentRegistry:
                     f"capability {name!r} references unknown runtime {runtime_name!r}"
                 )
             gpu_required = bool(data.get("gpu_required", False))
+            gpu_preferred = bool(data.get("gpu_preferred", False))
             profile = EnvironmentProfile(
                 name=name,
                 runtime=runtimes[runtime_name],
                 timeout_seconds=int(data.get("timeout_seconds", 3600)),
                 gpu_required=gpu_required,
-                gpu_count=int(data.get("gpu_count", 1 if gpu_required else 0)),
+                gpu_preferred=gpu_preferred,
+                gpu_count=int(data.get("gpu_count", 1 if gpu_required or gpu_preferred else 0)),
                 min_gpu_memory_mb=int(data.get("min_gpu_memory_mb", 0)),
                 environment=_string_mapping(
                     data.get("environment", {}), name=f"capability {name!r}.environment"
@@ -317,6 +342,7 @@ class EnvironmentRegistry:
                 required_modules=_string_tuple(
                     data.get("required_modules"), name=f"capability {name!r}.required_modules"
                 ),
+                gpu_check=str(data.get("gpu_check", "")),
             )
             profile.validate()
             profiles[name] = profile

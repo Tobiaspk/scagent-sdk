@@ -21,7 +21,7 @@ for arg in "$@"; do
 done
 
 # install python & create venv (skip if it already exists)
-$UV_EXEC python install "$PYTHON_VERSION"
+$UV_EXEC python install --no-bin "$PYTHON_VERSION"
 if [[ ! -x "$VENV_DIR/bin/python" ]]; then
     $UV_EXEC venv \
         --python "$PYTHON_VERSION" \

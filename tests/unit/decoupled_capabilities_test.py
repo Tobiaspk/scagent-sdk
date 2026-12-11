@@ -41,7 +41,7 @@ def test_preprocessing_operations_are_separate_and_ungated() -> None:
     assert "prepare-single-cell" not in packages
 
 
-def test_core_single_cell_transformations_declare_rapids_gpu_backend() -> None:
+def test_core_single_cell_transformations_record_their_selected_backend() -> None:
     root = Path(__file__).parents[2] / ".claude" / "skills"
     sources = [
         root / "expression-preprocessing/scripts/preprocess.py",
@@ -50,14 +50,15 @@ def test_core_single_cell_transformations_declare_rapids_gpu_backend() -> None:
     ]
     for source in sources:
         text = source.read_text(encoding="utf-8")
-        assert "rapids_singlecell" in text
-        assert '"compute_backend": "rapids_singlecell"' in text
-    assert "rsc.pp.normalize_total" in sources[0].read_text(encoding="utf-8")
+        assert "api, backend = _single_cell_backend()" in text
+        assert '"compute_backend": backend' in text
+        assert '"compute_backend": "rapids_singlecell"' not in text
+    assert "api.pp.normalize_total" in sources[0].read_text(encoding="utf-8")
     reduction = sources[1].read_text(encoding="utf-8")
-    assert "rsc.pp.pca" in reduction
-    assert "rsc.pp.neighbors" in reduction
-    assert "rsc.tl.umap" in reduction
-    assert "rsc.tl.leiden" in sources[2].read_text(encoding="utf-8")
+    assert "api.pp.pca" in reduction
+    assert "api.pp.neighbors" in reduction
+    assert "api.tl.umap" in reduction
+    assert "api.tl.leiden" in sources[2].read_text(encoding="utf-8")
 
 
 def test_reference_inference_does_not_require_clustering_or_qc() -> None:

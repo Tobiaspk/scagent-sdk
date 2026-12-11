@@ -26,16 +26,48 @@ def _write_matrix(adata, path):
         adata.write_h5ad(path, compression="gzip")
 
 
-def _to_gpu(adata: Any) -> None:
+def _single_cell_backend() -> tuple[Any, str]:
+    """Return the single-cell API for this execution and its provenance label.
+
+    The broker picks the GPU when one is usable and otherwise CPU, and passes that choice in
+    SCAGENT_COMPUTE_BACKEND; outside the broker a visible CUDA device decides. rapids_singlecell
+    mirrors Scanpy's API, so callers make the same call on either module.
+    """
+
+    import os
+
+    backend = os.environ.get("SCAGENT_COMPUTE_BACKEND")
+    if backend is None:
+        try:
+            import cupy
+
+            backend = "gpu" if cupy.cuda.runtime.getDeviceCount() > 0 else "cpu"
+        except Exception:  # noqa: BLE001 - no usable CUDA runtime means CPU
+            backend = "cpu"
+    if backend == "gpu":
+        import rapids_singlecell as rsc
+
+        return rsc, "rapids_singlecell"
+    import scanpy as sc
+
+    return sc, "scanpy"
+
+
+def _to_gpu(adata: Any, backend: str) -> None:
+    if backend != "rapids_singlecell":
+        return
     from rapids_singlecell.get import anndata_to_GPU
 
     anndata_to_GPU(adata, convert_all=True)
 
 
-def _to_cpu(adata: Any) -> None:
+def _to_cpu(adata: Any, backend: str) -> None:
+    if backend != "rapids_singlecell":
+        return
     from rapids_singlecell.get import anndata_to_CPU
 
     anndata_to_CPU(adata, convert_all=True)
+
 
 def _identity(kind: str, value: Any) -> str:
     encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), default=str).encode()
@@ -87,7 +119,7 @@ def _publish(
 def compute_pca(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
     import matplotlib.pyplot as plt
     import numpy as np
-    import rapids_singlecell as rsc
+    api, backend = _single_cell_backend()
 
     path, adata = _load(arguments)
     requested = int(arguments.get("n_components", 50))
@@ -104,14 +136,14 @@ def compute_pca(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
     n_components = min(requested, int(adata.n_obs) - 1, available_genes - 1)
     if n_components < 2:
         raise ValueError("at least three cells and three eligible genes are required for PCA")
-    _to_gpu(adata)
-    rsc.pp.pca(
+    _to_gpu(adata, backend)
+    api.pp.pca(
         adata,
         n_comps=n_components,
         mask_var="highly_variable" if use_hvg else None,
         random_state=seed,
     )
-    _to_cpu(adata)
+    _to_cpu(adata, backend)
     metadata = dict(adata.uns.get("scagent_sdk", {}))
     cell_set_id = metadata.get("cell_set_id") or _identity(
         "cells", sorted(map(str, adata.obs_names))
@@ -125,7 +157,7 @@ def compute_pca(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
             "n_components": n_components,
             "use_highly_variable": use_hvg,
             "random_seed": seed,
-            "compute_backend": "rapids_singlecell",
+            "compute_backend": backend,
         },
     )
     representations = dict(metadata.get("representations", {}))
@@ -152,7 +184,7 @@ def compute_pca(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
         "n_components": n_components,
         "use_highly_variable": use_hvg,
         "random_seed": seed,
-        "compute_backend": "rapids_singlecell",
+        "compute_backend": backend,
     }
     variance_ratio = np.asarray(adata.uns["pca"]["variance_ratio"], dtype=float)
     components = np.arange(1, variance_ratio.size + 1)
@@ -241,7 +273,7 @@ def compute_pca(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
 
 
 def build_neighbors(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
-    import rapids_singlecell as rsc
+    api, backend = _single_cell_backend()
 
     path, adata = _load(arguments)
     representation_key = str(arguments.get("representation_key", "X_pca"))
@@ -254,8 +286,8 @@ def build_neighbors(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
         raise ValueError(f"representation {representation_key!r} is absent from obsm")
     if n_neighbors < 2:
         raise ValueError("at least three cells are required for a neighbor graph")
-    _to_gpu(adata)
-    rsc.pp.neighbors(
+    _to_gpu(adata, backend)
+    api.pp.neighbors(
         adata,
         n_neighbors=n_neighbors,
         n_pcs=n_pcs,
@@ -263,7 +295,7 @@ def build_neighbors(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
         key_added=None if neighbors_key == "neighbors" else neighbors_key,
         random_state=seed,
     )
-    _to_cpu(adata)
+    _to_cpu(adata, backend)
     metadata = dict(adata.uns.get("scagent_sdk", {}))
     representations = metadata.get("representations", {})
     registered_source = (
@@ -295,7 +327,7 @@ def build_neighbors(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
             "n_neighbors": n_neighbors,
             "n_pcs": n_pcs,
             "random_seed": seed,
-            "compute_backend": "rapids_singlecell",
+            "compute_backend": backend,
         },
     )
     metadata.update(
@@ -318,7 +350,7 @@ def build_neighbors(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
         "n_neighbors": n_neighbors,
         "n_pcs": n_pcs,
         "random_seed": seed,
-        "compute_backend": "rapids_singlecell",
+        "compute_backend": backend,
     }
     _, artifacts = _publish(
         adata,
@@ -359,7 +391,7 @@ def build_neighbors(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
 
 
 def compute_umap(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
-    import rapids_singlecell as rsc
+    api, backend = _single_cell_backend()
 
     path, adata = _load(arguments)
     neighbors_key = str(arguments.get("neighbors_key", "neighbors"))
@@ -370,8 +402,8 @@ def compute_umap(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
     if neighbors_key not in adata.uns:
         raise ValueError(f"neighbor graph {neighbors_key!r} is absent")
     scanpy_key = _scanpy_umap_key(umap_key)
-    _to_gpu(adata)
-    rsc.tl.umap(
+    _to_gpu(adata, backend)
+    api.tl.umap(
         adata,
         neighbors_key=None if neighbors_key == "neighbors" else neighbors_key,
         min_dist=min_dist,
@@ -379,7 +411,7 @@ def compute_umap(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
         random_state=seed,
         key_added=scanpy_key,
     )
-    _to_cpu(adata)
+    _to_cpu(adata, backend)
     actual_key = "X_umap" if scanpy_key is None else scanpy_key
     if actual_key not in adata.obsm:
         raise RuntimeError(
@@ -395,7 +427,7 @@ def compute_umap(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
             "min_dist": min_dist,
             "spread": spread,
             "random_seed": seed,
-            "compute_backend": "rapids_singlecell",
+            "compute_backend": backend,
         },
     )
     metadata = dict(adata.uns.get("scagent_sdk", {}))
@@ -411,7 +443,7 @@ def compute_umap(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
         "min_dist": min_dist,
         "spread": spread,
         "random_seed": seed,
-        "compute_backend": "rapids_singlecell",
+        "compute_backend": backend,
         "neighbor_graph_id": graph_id,
         "neighbor_graph_representation_id": graph_representation_id,
         "neighbor_graph_representation_key": graph_representation_key,

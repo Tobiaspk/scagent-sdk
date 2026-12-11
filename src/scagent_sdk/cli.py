@@ -317,8 +317,9 @@ def _cmd_doctor_environment(args: argparse.Namespace) -> int:
     broker = _environment_broker(args)
     if broker is None:
         raise ScagentSDKError("no environment profile file is configured")
-    _print_json(broker.probe_all())
-    return 0
+    results = broker.probe_all()
+    _print_json(results)
+    return 0 if all(item.get("available", True) for item in results) else 1
 
 
 def _cmd_agent_run(args: argparse.Namespace) -> int:

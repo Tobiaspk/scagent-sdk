@@ -26,16 +26,48 @@ def _write_matrix(adata, path):
         adata.write_h5ad(path, compression="gzip")
 
 
-def _to_gpu(adata: Any) -> None:
+def _single_cell_backend() -> tuple[Any, str]:
+    """Return the single-cell API for this execution and its provenance label.
+
+    The broker picks the GPU when one is usable and otherwise CPU, and passes that choice in
+    SCAGENT_COMPUTE_BACKEND; outside the broker a visible CUDA device decides. rapids_singlecell
+    mirrors Scanpy's API, so callers make the same call on either module.
+    """
+
+    import os
+
+    backend = os.environ.get("SCAGENT_COMPUTE_BACKEND")
+    if backend is None:
+        try:
+            import cupy
+
+            backend = "gpu" if cupy.cuda.runtime.getDeviceCount() > 0 else "cpu"
+        except Exception:  # noqa: BLE001 - no usable CUDA runtime means CPU
+            backend = "cpu"
+    if backend == "gpu":
+        import rapids_singlecell as rsc
+
+        return rsc, "rapids_singlecell"
+    import scanpy as sc
+
+    return sc, "scanpy"
+
+
+def _to_gpu(adata: Any, backend: str) -> None:
+    if backend != "rapids_singlecell":
+        return
     from rapids_singlecell.get import anndata_to_GPU
 
     anndata_to_GPU(adata, convert_all=True)
 
 
-def _to_cpu(adata: Any) -> None:
+def _to_cpu(adata: Any, backend: str) -> None:
+    if backend != "rapids_singlecell":
+        return
     from rapids_singlecell.get import anndata_to_CPU
 
     anndata_to_CPU(adata, convert_all=True)
+
 
 def _identity(kind: str, value: Any) -> str:
     encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), default=str).encode()
@@ -99,7 +131,7 @@ def _neighbor_graph_source(
 
 
 def cluster_cells(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
-    import rapids_singlecell as rsc
+    api, backend = _single_cell_backend()
 
     path, adata = _load(arguments)
     neighbors_key = str(arguments.get("neighbors_key", "neighbors"))
@@ -121,16 +153,19 @@ def cluster_cells(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
             f"obs column {cluster_key!r} already exists; choose a new cluster_key "
             "to avoid overwriting labels"
         )
-    _to_gpu(adata)
-    rsc.tl.leiden(
+    # Scanpy's igraph Leiden is its fast, recommended CPU implementation (undirected only).
+    cpu_options = {"flavor": "igraph", "directed": False} if backend == "scanpy" else {}
+    _to_gpu(adata, backend)
+    api.tl.leiden(
         adata,
         resolution=resolution,
         key_added=cluster_key,
         neighbors_key=None if neighbors_key == "neighbors" else neighbors_key,
         random_state=seed,
         n_iterations=100,
+        **cpu_options,
     )
-    _to_cpu(adata)
+    _to_cpu(adata, backend)
     labels = adata.obs[cluster_key].astype(str)
     metadata = dict(adata.uns.get("scagent_sdk", {}))
     neighbor_graph_id, representation_id, representation_key = _neighbor_graph_source(
@@ -148,7 +183,7 @@ def cluster_cells(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
             "cluster_key": cluster_key,
             "resolution": resolution,
             "random_seed": seed,
-            "compute_backend": "rapids_singlecell",
+            "compute_backend": backend,
             "labels": sorted(
                 zip(map(str, adata.obs_names), map(str, labels), strict=True)
             ),
@@ -158,7 +193,7 @@ def cluster_cells(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
         {
             "cell_set_id": cell_set_id,
             "clustering_id": clustering_id,
-            "compute_backend": "rapids_singlecell",
+            "compute_backend": backend,
             "clustering_key": cluster_key,
             "clustering_neighbor_graph_id": neighbor_graph_id,
             "clustering_representation_id": representation_id,
@@ -188,7 +223,7 @@ def cluster_cells(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
             "neighbor_graph_id": neighbor_graph_id,
             "representation_id": representation_id,
             "representation_key": representation_key,
-            "compute_backend": "rapids_singlecell",
+            "compute_backend": backend,
         },
         "facts_patch": {
             "analysis": {

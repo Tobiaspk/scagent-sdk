@@ -53,15 +53,41 @@ def _dataset_fingerprint(path: Path) -> str:
     return f"sha256:{digest.hexdigest()}"
 
 
-def _scientific_modules() -> tuple[Any, Any, Any, Any, Any, Any]:
+def _scientific_modules() -> tuple[Any, Any, Any, Any, Any]:
     import anndata as ad
     import matplotlib.pyplot as plt
     import numpy as np
     import pandas as pd
-    import rapids_singlecell as rsc
     import scanpy as sc
 
-    return ad, plt, np, pd, rsc, sc
+    return ad, plt, np, pd, sc
+
+
+def _single_cell_backend() -> tuple[Any, str]:
+    """Return the single-cell API for this execution and its provenance label.
+
+    The broker picks the GPU when one is usable and otherwise CPU, and passes that choice in
+    SCAGENT_COMPUTE_BACKEND; outside the broker a visible CUDA device decides. rapids_singlecell
+    mirrors Scanpy's API, so callers make the same call on either module.
+    """
+
+    import os
+
+    backend = os.environ.get("SCAGENT_COMPUTE_BACKEND")
+    if backend is None:
+        try:
+            import cupy
+
+            backend = "gpu" if cupy.cuda.runtime.getDeviceCount() > 0 else "cpu"
+        except Exception:  # noqa: BLE001 - no usable CUDA runtime means CPU
+            backend = "cpu"
+    if backend == "gpu":
+        import rapids_singlecell as rsc
+
+        return rsc, "rapids_singlecell"
+    import scanpy as sc
+
+    return sc, "scanpy"
 
 
 def _recorded_path(context: Any, value: str) -> Path:
@@ -273,7 +299,8 @@ def _execute_evidence(arguments: dict[str, Any], context: Any) -> dict[str, Any]
     import matplotlib
 
     matplotlib.use("Agg")
-    ad, plt, np, pd, rsc, sc = _scientific_modules()
+    ad, plt, np, pd, sc = _scientific_modules()
+    api, backend = _single_cell_backend()
     path = Path(str(arguments["path"])).expanduser().resolve()
     if not path.exists() or path.suffix.lower() not in (".h5ad", ".zarr"):
         raise ValueError("doublet evidence requires an H5AD file")
@@ -329,8 +356,9 @@ def _execute_evidence(arguments: dict[str, Any], context: Any) -> dict[str, Any]
     for column in ("doublet_score", "predicted_doublet"):
         if column in work.obs:
             del work.obs[column]
-    rsc.get.anndata_to_GPU(work)
-    rsc.pp.scrublet(
+    if backend == "rapids_singlecell":
+        api.get.anndata_to_GPU(work)
+    api.pp.scrublet(
         work,
         batch_key=batch_key,
         sim_doublet_ratio=parameters["sim_doublet_ratio"],
@@ -341,9 +369,10 @@ def _execute_evidence(arguments: dict[str, Any], context: Any) -> dict[str, Any]
         log_transform=False,
         verbose=True,
     )
-    rsc.get.anndata_to_CPU(work, convert_all=True)
+    if backend == "rapids_singlecell":
+        api.get.anndata_to_CPU(work, convert_all=True)
     if not {"doublet_score", "predicted_doublet"}.issubset(work.obs.columns):
-        raise RuntimeError("rapids-singlecell returned without required Scrublet calls")
+        raise RuntimeError(f"{backend} returned without required Scrublet calls")
     scores = work.obs["doublet_score"].reindex(adata.obs_names).astype(float)
     predicted = work.obs["predicted_doublet"].reindex(adata.obs_names).astype(bool)
     if bool(scores.isna().any()) or not bool(np.isfinite(scores.to_numpy()).all()):
@@ -502,7 +531,8 @@ def _execute_evidence(arguments: dict[str, Any], context: Any) -> dict[str, Any]
         "predicted_doublets": int(predicted.sum()),
         "predicted_rate": float(predicted.mean()),
         "parameters": parameters,
-        "execution_device": "gpu",
+        "execution_device": "gpu" if backend == "rapids_singlecell" else "cpu",
+        "compute_backend": backend,
         "library_summary": rows,
         "warnings": warnings,
         "annotated_path": final_path,
@@ -649,7 +679,7 @@ def _execute_review(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
     import matplotlib
 
     matplotlib.use("Agg")
-    _ad, _plt, np, _pd, _rsc, sc = _scientific_modules()
+    _ad, _plt, np, _pd, sc = _scientific_modules()
     path = Path(str(arguments["path"])).expanduser().resolve()
     if not path.exists():
         raise FileNotFoundError(path)

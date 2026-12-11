@@ -50,13 +50,24 @@ MPLBACKEND = "Agg"
 TF_CPP_MIN_LOG_LEVEL = "3"
 CUDA_VISIBLE_DEVICES = ""
 
+# GPU-preferred capabilities use a GPU when one with enough free memory is visible and
+# otherwise run the same steps on CPU (Scanpy instead of rapids-singlecell; scVI on CPU).
 [capabilities.gpu-singlecell]
 runtime = "rapids-main"
 timeout_seconds = 7200
-gpu_required = true
+gpu_preferred = true
 gpu_count = 1
 min_gpu_memory_mb = 4096
 required_modules = ["anndata", "scanpy", "rapids_singlecell", "cupy", "sklearn"]
+# rapids-singlecell 0.15.2's own kernels are built for sm_80 only: they run on A100/A40/L40S but
+# fail on H100/H200 (sm_90). Run one real kernel so such GPUs fall back to CPU instead of failing.
+gpu_check = """
+import numpy as np, scipy.sparse as sp, anndata as ad, rapids_singlecell as rsc
+adata = ad.AnnData(sp.random(64, 32, density=0.3, format="csr", dtype=np.float32, random_state=0))
+rsc.get.anndata_to_GPU(adata)
+rsc.pp.normalize_total(adata)
+rsc.pp.highly_variable_genes(adata, n_top_genes=8)
+"""
 
 [capabilities.gpu-singlecell.environment]
 SCIMILARITY_MODEL_PATH = "/data1/collab002/sail/shared/models/sci/human_v2"
@@ -71,7 +82,7 @@ required_modules = ["anndata"]
 [capabilities.scvi]
 runtime = "rapids-main"
 timeout_seconds = 14400
-gpu_required = true
+gpu_preferred = true
 gpu_count = 1
 min_gpu_memory_mb = 8192
 required_modules = ["anndata", "scanpy", "scvi", "cupy"]
@@ -82,12 +93,11 @@ timeout_seconds = 7200
 gpu_required = false
 required_modules = ["anndata", "scanpy", "celltypist"]
 
+# SCimilarity runs its encoder and kNN search on CPU (use_gpu=False), so it needs no GPU.
 [capabilities.scimilarity]
 runtime = "rapids-main"
 timeout_seconds = 7200
-gpu_required = true
-gpu_count = 1
-min_gpu_memory_mb = 4096
+gpu_required = false
 required_modules = ["anndata", "scanpy", "scimilarity", "cupy"]
 
 [capabilities.scimilarity.environment]

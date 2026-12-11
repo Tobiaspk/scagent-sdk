@@ -42,7 +42,9 @@ class EnvironmentBroker:
         self._cancelled: set[str] = set()
 
     @staticmethod
-    def _probe_program(modules: tuple[str, ...], gpu_required: bool, gpu_probe: str) -> str:
+    def _probe_program(
+        modules: tuple[str, ...], measure_gpu: bool, gpu_probe: str, gpu_check: str = ""
+    ) -> str:
         return f"""
 import importlib
 import importlib.metadata
@@ -64,13 +66,13 @@ for module in modules:
     except Exception as exc:
         module_errors[module] = f"{{type(exc).__name__}}: {{exc}}"
 
-gpu_required = {gpu_required!r}
+measure_gpu = {measure_gpu!r}
 gpu_devices = None
 gpu_error = None
 gpu_memory = []
 cuda_runtime_version = None
 gpu_probe = {gpu_probe!r}
-if gpu_required and gpu_probe == "cupy" and "cupy" not in module_errors:
+if measure_gpu and gpu_probe == "cupy" and "cupy" not in module_errors:
     try:
         import cupy
         gpu_devices = cupy.cuda.runtime.getDeviceCount()
@@ -85,7 +87,7 @@ if gpu_required and gpu_probe == "cupy" and "cupy" not in module_errors:
             }})
     except Exception as exc:
         gpu_error = f"{{type(exc).__name__}}: {{exc}}"
-elif gpu_required and gpu_probe == "torch" and "torch" not in module_errors:
+elif measure_gpu and gpu_probe == "torch" and "torch" not in module_errors:
     try:
         import torch
         gpu_devices = torch.cuda.device_count()
@@ -100,13 +102,22 @@ elif gpu_required and gpu_probe == "torch" and "torch" not in module_errors:
     except Exception as exc:
         gpu_error = f"{{type(exc).__name__}}: {{exc}}"
 
+gpu_check = {gpu_check!r}
+gpu_check_error = None
+if measure_gpu and gpu_check and gpu_devices:
+    try:
+        exec(compile(gpu_check, "<gpu_check>", "exec"), {{}})
+    except Exception as exc:
+        gpu_check_error = f"{{type(exc).__name__}}: {{exc}}"
+
 print(json.dumps({{
     "module_errors": module_errors,
     "module_versions": module_versions,
-    "gpu_required": gpu_required,
+    "gpu_measured": measure_gpu,
     "gpu_devices": gpu_devices,
     "gpu_memory": gpu_memory,
     "gpu_error": gpu_error,
+    "gpu_check_error": gpu_check_error,
     "cuda_runtime_version": cuda_runtime_version,
 }}))
 """
@@ -116,15 +127,16 @@ print(json.dumps({{
         runtime: ExecutionRuntime,
         *,
         modules: tuple[str, ...],
-        gpu_required: bool,
+        measure_gpu: bool,
         environment: dict[str, str],
+        gpu_check: str = "",
     ) -> dict[str, Any]:
         try:
             completed = subprocess.run(
                 [
                     str(runtime.python),
                     "-c",
-                    self._probe_program(modules, gpu_required, runtime.gpu_probe),
+                    self._probe_program(modules, measure_gpu, runtime.gpu_probe, gpu_check),
                 ],
                 env=environment,
                 text=True,
@@ -164,12 +176,25 @@ print(json.dumps({{
                 f"environment {profile.name!r} has unusable required modules: "
                 + "; ".join(f"{module}: {error}" for module, error in module_errors.items())
             )
+        if not profile.gpu_required:
+            # A GPU-preferred capability is still runnable without a GPU; select_backend decides.
+            return
+        shortfall = EnvironmentBroker._gpu_shortfall(profile, result)
+        if shortfall is not None:
+            raise CapabilityExecutionError(f"environment {profile.name!r} {shortfall}")
+
+    @staticmethod
+    def _gpu_shortfall(profile: EnvironmentProfile, result: dict[str, Any]) -> str | None:
+        """Why the probed GPUs cannot serve ``profile``, or None when they can."""
+
         devices = int(result.get("gpu_devices") or 0)
-        if profile.gpu_required and devices < profile.gpu_count:
-            raise CapabilityExecutionError(
-                f"environment {profile.name!r} requires {profile.gpu_count} GPU(s), "
+        if devices < profile.gpu_count:
+            return (
+                f"requires {profile.gpu_count} GPU(s), "
                 f"but {devices} are usable: {result.get('gpu_error')}"
             )
+        if profile.gpu_check and result.get("gpu_check_error"):
+            return f"check failed on this GPU: {result['gpu_check_error']}"
         if profile.min_gpu_memory_mb:
             suitable = [
                 item
@@ -177,10 +202,31 @@ print(json.dumps({{
                 if int(item.get("free_mb", 0)) >= profile.min_gpu_memory_mb
             ]
             if len(suitable) < profile.gpu_count:
-                raise CapabilityExecutionError(
-                    f"environment {profile.name!r} requires {profile.gpu_count} GPU(s) with "
+                return (
+                    f"requires {profile.gpu_count} GPU(s) with "
                     f"at least {profile.min_gpu_memory_mb} MiB free"
                 )
+        return None
+
+    @staticmethod
+    def select_backend(
+        profile: EnvironmentProfile, result: dict[str, Any]
+    ) -> tuple[str, str | None]:
+        """Choose ``gpu`` or ``cpu`` for one execution, with the reason for any CPU fallback.
+
+        GPU-required capabilities were already validated, so they always get the GPU. A
+        GPU-preferred capability falls back to CPU whenever the probe found too few devices or too
+        little free memory; CPU-only capabilities never touch the GPU.
+        """
+
+        if profile.gpu_required:
+            return "gpu", None
+        if not profile.gpu_preferred:
+            return "cpu", None
+        shortfall = EnvironmentBroker._gpu_shortfall(profile, result)
+        if shortfall is None:
+            return "gpu", None
+        return "cpu", f"GPU {shortfall}"
 
     @staticmethod
     def select_gpu_devices(gpu_memory: list[dict[str, Any]], gpu_count: int) -> list[int]:
@@ -203,6 +249,30 @@ print(json.dumps({{
         return [device for device, _free in usable[: max(1, gpu_count)]]
 
     @staticmethod
+    def cpu_thread_environment(cpus: int | None = None) -> dict[str, str]:
+        """Thread-pool sizes for a CPU fallback, bounded by the CPUs this process may use.
+
+        Numba, OpenMP, and BLAS size their pools from the machine's core count, not the Slurm
+        allocation, so a 4-CPU job on a 56-core node would otherwise run 56 contending threads.
+        """
+
+        if cpus is None:
+            try:
+                cpus = len(os.sched_getaffinity(0))
+            except (AttributeError, OSError):
+                cpus = os.cpu_count() or 1
+        value = str(max(1, cpus))
+        return {
+            name: value
+            for name in (
+                "OMP_NUM_THREADS",
+                "OPENBLAS_NUM_THREADS",
+                "MKL_NUM_THREADS",
+                "NUMBA_NUM_THREADS",
+            )
+        }
+
+    @staticmethod
     def _profile_probe_result(
         profile: EnvironmentProfile, result: dict[str, Any]
     ) -> dict[str, Any]:
@@ -219,11 +289,14 @@ print(json.dumps({{
                 module: versions.get(module) for module in profile.required_modules
             },
             "gpu_required": profile.gpu_required,
+            "gpu_preferred": profile.gpu_preferred,
             "gpu_count": profile.gpu_count,
             "min_gpu_memory_mb": profile.min_gpu_memory_mb,
+            "compute_backend": EnvironmentBroker.select_backend(profile, result)[0],
             "gpu_devices": result.get("gpu_devices"),
             "gpu_memory": result.get("gpu_memory", []),
             "gpu_error": result.get("gpu_error"),
+            "gpu_check_error": result.get("gpu_check_error"),
             "cuda_runtime_version": result.get("cuda_runtime_version"),
             "environment_isolated": True,
         }
@@ -234,8 +307,9 @@ print(json.dumps({{
         result = self._run_probe(
             profile.runtime,
             modules=modules,
-            gpu_required=profile.gpu_required,
+            measure_gpu=profile.uses_gpu,
             environment=profile.build_environment(),
+            gpu_check=profile.gpu_check,
         )
         self._validate_profile(profile, result)
         output = self._profile_probe_result(profile, result)
@@ -261,6 +335,11 @@ print(json.dumps({{
                 )
             )
             environment = runtime.build_environment()
+            checks = {profile.gpu_check for profile in group if profile.gpu_check}
+            if len(checks) > 1:
+                raise CapabilityExecutionError(
+                    f"capabilities sharing runtime {runtime_name!r} declare different gpu_check"
+                )
             for profile in group:
                 for key, value in profile.environment.items():
                     rendered = value.replace(
@@ -275,15 +354,24 @@ print(json.dumps({{
             result = self._run_probe(
                 runtime,
                 modules=modules,
-                gpu_required=any(profile.gpu_required for profile in group),
+                measure_gpu=any(profile.uses_gpu for profile in group),
                 environment=environment,
+                gpu_check=next(iter(checks), ""),
             )
             for profile in group:
-                self._validate_profile(profile, result)
                 item = self._profile_probe_result(profile, result)
+                try:
+                    self._validate_profile(profile, result)
+                except CapabilityExecutionError as exc:
+                    # Report it and keep probing: a GPU-only capability on a CPU node must not
+                    # hide whether every other capability is usable.
+                    item["available"] = False
+                    item["error"] = str(exc)
+                else:
+                    item["available"] = True
+                    self._healthy.add(profile.name)
+                    self._probe_results[profile.name] = item
                 output[profile.name] = item
-                self._healthy.add(profile.name)
-                self._probe_results[profile.name] = item
         return [output[profile.name] for profile in profiles]
 
     def running_executions(self) -> tuple[str, ...]:
@@ -518,9 +606,10 @@ print(json.dumps({{
         # Unbuffered worker output so a progress bar reaches the streamed pipes as it is drawn,
         # rather than sitting in a block buffer until the process exits.
         environment.setdefault("PYTHONUNBUFFERED", "1")
+        probe_result = self._probe_results.get(profile.name, {})
+        backend, cpu_fallback_reason = self.select_backend(profile, probe_result)
         pinned_devices: list[int] = []
-        if profile.gpu_required:
-            probe_result = self._probe_results.get(profile.name, {})
+        if backend == "gpu":
             pinned_devices = self.select_gpu_devices(
                 list(probe_result.get("gpu_memory", [])), profile.gpu_count
             )
@@ -528,6 +617,12 @@ print(json.dumps({{
                 # Pin the idlest device(s) so frameworks defaulting to device 0 do not land on a
                 # busy GPU. Indices are the CUDA-visible ordering the probe measured.
                 environment["CUDA_VISIBLE_DEVICES"] = ",".join(map(str, pinned_devices))
+        elif profile.gpu_preferred:
+            # Hide an unsuitable GPU too, so torch-based steps (scVI) agree with the CPU decision.
+            environment["CUDA_VISIBLE_DEVICES"] = ""
+            environment.update(self.cpu_thread_environment())
+        if profile.uses_gpu:
+            environment["SCAGENT_COMPUTE_BACKEND"] = backend
         bootstrap = f"import runpy; runpy.run_path({str(self.worker_path)!r}, run_name='__main__')"
         command = [
             str(profile.python),
@@ -591,8 +686,11 @@ print(json.dumps({{
                 "python": str(profile.python),
                 "prefix": str(profile.runtime.prefix) if profile.runtime.prefix else None,
                 "gpu_required": profile.gpu_required,
+                "gpu_preferred": profile.gpu_preferred,
                 "gpu_count": profile.gpu_count,
                 "min_gpu_memory_mb": profile.min_gpu_memory_mb,
+                "compute_backend": backend,
+                "cpu_fallback_reason": cpu_fallback_reason,
                 "pinned_cuda_devices": pinned_devices,
                 "module_versions": probe.get("module_versions", {}),
                 "cuda_runtime_version": probe.get("cuda_runtime_version"),
