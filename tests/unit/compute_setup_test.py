@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-import shutil
 from pathlib import Path
 
 import pytest
@@ -14,10 +12,8 @@ from scagent.errors import EnvironmentProfileError
 from scagent.execution import host
 from scagent.execution.build import (
     Machine,
-    PlannedRuntime,
     _is_built,
     _mark_built,
-    adopt,
     plan,
     stale_folders,
 )
@@ -181,62 +177,65 @@ def test_a_built_runtime_is_not_rebuilt(tmp_path: Path) -> None:
     assert not _is_built(diffxpy.folder, "diffxpy", "0" * 16)
 
 
-# --- adoption -----------------------------------------------------------------------------------
+# --- setup with a site's shared runtimes -----------------------------------------------------
 
 
-def _pixi_env(envs: Path, name: str, manifest: Path) -> None:
-    meta = envs / name / "conda-meta"
-    meta.mkdir(parents=True)
-    (meta / "pixi").write_text(
-        json.dumps(
-            {
-                "manifest_path": str(manifest),
-                "environment_name": name,
-                "resolved_platform": {"subdir": "linux-64"},
-            }
-        ),
+def _shared_site(tmp_path: Path) -> Path:
+    """A site whose envs_dir already holds every runtime a CUDA machine needs, built."""
+
+    envs = tmp_path / "shared-envs"
+    for runtime in plan(host.definitions(), host.lock(), GPU_HOST, envs).runtimes:
+        (runtime.prefix / "bin").mkdir(parents=True)
+        (runtime.prefix / "bin" / "python").write_text("", encoding="utf-8")
+        _mark_built(runtime, "built", "pixi test")
+    site = tmp_path / "lab.toml"
+    site.write_text(
+        f'envs_dir = "{envs}"\n\n[environment]\nCELLTYPIST_FOLDER = "/shared/celltypist"\n',
         encoding="utf-8",
     )
+    return site
 
 
-def _planned(tmp_path: Path, name: str) -> PlannedRuntime:
-    planned = plan(host.definitions(), host.lock(), GPU_HOST, tmp_path / "envs")
-    return next(runtime for runtime in planned.runtimes if runtime.name == name)
+def _setup(monkeypatch: pytest.MonkeyPatch, home: Path, **options: object) -> list[str]:
+    from scagent import setup
+
+    monkeypatch.setenv("SCAGENT_HOME", str(home))
+    monkeypatch.setattr(setup, "find_pixi", lambda explicit=None: None)
+    monkeypatch.setattr(setup, "detect_machine", lambda pixi: GPU_HOST)
+    monkeypatch.setattr(setup, "_check", lambda config, say: 0)
+    said: list[str] = []
+    assert setup.run(setup.SetupOptions(**options), said.append) == 0  # type: ignore[arg-type]
+    return said
 
 
-def test_an_identical_build_is_adopted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("scagent.execution.build.pixi_version", lambda _pixi: "pixi test")
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    shutil.copy(COMPUTE / "pixi.toml", elsewhere / "pixi.toml")
-    shutil.copy(COMPUTE / "pixi.lock", elsewhere / "pixi.lock")
-    _pixi_env(tmp_path / "pixi-envs", "diffxpy", elsewhere / "pixi.toml")
-    runtime = _planned(tmp_path, "diffxpy")
+def test_a_site_with_shared_runtimes_needs_no_build_and_no_pixi(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site = _shared_site(tmp_path)
 
-    built = adopt(
-        runtime, tmp_path / "pixi-envs", manifest=COMPUTE / "pixi.toml", pixi=Path("pixi")
-    )
+    said = _setup(monkeypatch, tmp_path / "home", site=str(site))
 
-    assert built.prefix == (tmp_path / "pixi-envs" / "diffxpy").resolve()
-    assert built.manifest == runtime.folder / "pixi.toml"
-    assert json.loads((runtime.folder / "built.json").read_text())["how"].startswith("adopted")
+    config = HostConfig.load(tmp_path / "home" / "config.toml")
+    assert config is not None
+    assert config.envs_dir == tmp_path / "shared-envs"
+    assert set(config.runtimes) == {"rapids", "cellbender", "diffxpy"}
+    assert all(r.prefix.is_relative_to(tmp_path / "shared-envs") for r in config.runtimes.values())
+    assert config.environment["CELLTYPIST_FOLDER"] == "/shared/celltypist"
+    assert any("already built" in line for line in said)
 
 
-def test_a_build_from_a_different_lock_entry_is_refused(tmp_path: Path) -> None:
-    raw = yaml.safe_load((COMPUTE / "pixi.lock").read_text(encoding="utf-8"))
-    raw["environments"]["diffxpy"]["packages"]["linux-64"].pop()
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    (elsewhere / "pixi.lock").write_text(yaml.safe_dump(raw), encoding="utf-8")
-    _pixi_env(tmp_path / "pixi-envs", "diffxpy", elsewhere / "pixi.toml")
+def test_an_explicit_envs_dir_wins_over_the_site(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scagent import setup
 
-    with pytest.raises(EnvironmentProfileError, match="different diffxpy lock entry"):
-        adopt(
-            _planned(tmp_path, "diffxpy"),
-            tmp_path / "pixi-envs",
-            manifest=COMPUTE / "pixi.toml",
-            pixi=Path("pixi"),
-        )
+    site = _shared_site(tmp_path)
+    monkeypatch.setenv("SCAGENT_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(setup, "find_pixi", lambda explicit=None: None)
+    monkeypatch.setattr(setup, "detect_machine", lambda pixi: GPU_HOST)
+
+    with pytest.raises(EnvironmentProfileError, match="must be built here.*pixi.sh"):
+        setup.run(setup.SetupOptions(site=str(site), envs_dir=tmp_path / "mine"), lambda _: None)
 
 
 # --- host configuration --------------------------------------------------------------------------
@@ -264,6 +263,44 @@ def test_host_config_round_trips(tmp_path: Path) -> None:
 
 def test_no_config_means_setup_has_not_run(tmp_path: Path) -> None:
     assert HostConfig.load(tmp_path / "config.toml") is None
+
+
+def test_a_runtime_built_in_a_shared_folder_is_readable_by_the_group(tmp_path: Path) -> None:
+    from scagent.execution.build import share_with_group
+
+    shared = tmp_path / "shared"
+    shared.mkdir(mode=0o2775)
+    shared.chmod(0o2775)
+    runtime = shared / "rapids-0000000000000000"
+    (runtime / "conda-meta").mkdir(parents=True)
+    record = runtime / "conda-meta" / "zlib.json"
+    record.write_text("{}", encoding="utf-8")
+    record.chmod(0o600)
+    tool = runtime / "python"
+    tool.write_text("", encoding="utf-8")
+    tool.chmod(0o700)
+    (runtime / "link").symlink_to(tool)
+
+    share_with_group(runtime)
+
+    assert record.stat().st_mode & 0o777 == 0o640
+    assert tool.stat().st_mode & 0o777 == 0o750
+
+
+def test_a_private_folder_stays_private(tmp_path: Path) -> None:
+    from scagent.execution.build import share_with_group
+
+    private = tmp_path / "private"
+    private.mkdir()
+    private.chmod(0o700)
+    record = private / "rapids-0000000000000000" / "record.json"
+    record.parent.mkdir()
+    record.write_text("{}", encoding="utf-8")
+    record.chmod(0o600)
+
+    share_with_group(record.parent)
+
+    assert record.stat().st_mode & 0o777 == 0o600
 
 
 def test_unused_runtime_folders_are_found_for_pruning(tmp_path: Path) -> None:

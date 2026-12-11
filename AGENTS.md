@@ -14,9 +14,9 @@ scagent setup --site iris     # once per machine, and after a compute lock chang
 
 `scagent setup` builds the compute runtimes this machine needs with Pixi, each in its own folder
 named after its lock entry (default `~/.scagent/envs`, choose with `--envs-dir`), and records them
-in `~/.scagent/config.toml`. On Iris, `--adopt <pixi envs folder>` registers runtimes already
-built from an identical lock entry instead of rebuilding them. Never run Pixi against a shared
-`.pixi` folder from a worktree.
+in `~/.scagent/config.toml`. A runtime already built from the same lock entry is reused, not
+rebuilt. On Iris, `--site iris` points at the lab's shared runtimes and reference models in
+`/usersoftware/peerd/ibrahih3/`, so setup builds nothing unless a release changed a runtime's pins.
 
 The locks are authoritative:
 

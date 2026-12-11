@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -73,9 +74,24 @@ def find_pixi(explicit: str | None = None) -> Path | None:
     return None
 
 
-def detect_machine(pixi: Path) -> Machine:
-    """Platform and CUDA availability, as Pixi itself will see them when it installs."""
+def detect_machine(pixi: Path | None) -> Machine:
+    """Platform and CUDA availability, as Pixi will see them when it installs.
 
+    Without Pixi (enough when every runtime is already built, for example in a shared folder) the
+    platform comes from Python and CUDA from whether ``nvidia-smi`` sees a GPU.
+    """
+
+    if pixi is None:
+        from scagent.execution.host import host_platform
+
+        try:
+            completed = subprocess.run(
+                ["nvidia-smi", "-L"], capture_output=True, text=True, check=False, timeout=60
+            )
+            cuda = completed.returncode == 0 and "GPU" in completed.stdout
+        except (OSError, subprocess.SubprocessError):
+            cuda = False
+        return Machine(platform=host_platform(), cuda=cuda)
     completed = subprocess.run(
         [str(pixi), "info", "--json"],
         capture_output=True,
@@ -211,34 +227,35 @@ def build(
             "its output is above"
         )
     _mark_built(runtime, "built", pixi_version(pixi))
+    share_with_group(runtime.folder)
     return BuiltRuntime(runtime.name, runtime.prefix, runtime.lock_hash, runtime.manifest)
 
 
-def adopt(runtime: PlannedRuntime, envs: Path, *, manifest: Path, pixi: Path) -> BuiltRuntime:
-    """Use an environment Pixi already built elsewhere, if its lock entry is identical.
+def share_with_group(folder: Path) -> None:
+    """Let the group read a new runtime when its parent folder is shared with that group.
 
-    ``envs`` is a Pixi environments folder holding ``<runtime>/``. The environment records the
-    manifest it was built from; the lock beside that manifest must pin exactly what this release's
-    lock pins for the runtime, or the build is refused rather than silently mislabelled.
+    Pixi writes some files owner-only (its per-package records under conda-meta), so a runtime
+    built in a lab's shared folder would otherwise be partly unreadable to the people it is for.
     """
 
-    prefix = (envs / runtime.name).resolve()
-    meta_path = prefix / "conda-meta" / "pixi"
-    try:
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise EnvironmentProfileError(f"{prefix} is not a Pixi-built environment") from exc
-    source = Path(str(meta.get("manifest_path", ""))).with_name("pixi.lock")
-    platform = str((meta.get("resolved_platform") or {}).get("subdir", ""))
-    theirs = PixiLock.read(source).entry_hash(runtime.name, platform)
-    if theirs != runtime.lock_hash:
-        raise EnvironmentProfileError(
-            f"{prefix} was built from a different {runtime.name} lock entry ({theirs}, "
-            f"this release needs {runtime.lock_hash}); build it instead of adopting it"
-        )
-    _prepare_folder(runtime, manifest)
-    _mark_built(runtime, f"adopted from {prefix}", pixi_version(pixi))
-    return BuiltRuntime(runtime.name, prefix, runtime.lock_hash, runtime.manifest)
+    if not folder.parent.stat().st_mode & stat.S_IRGRP:
+        return
+    for root, directories, names in os.walk(folder):
+        for name in directories:
+            _add_group_access(Path(root) / name, execute=True)
+        for name in names:
+            path = Path(root) / name
+            _add_group_access(path, execute=bool(path.lstat().st_mode & stat.S_IXUSR))
+    _add_group_access(folder, execute=True)
+
+
+def _add_group_access(path: Path, *, execute: bool) -> None:
+    mode = path.lstat().st_mode
+    if stat.S_ISLNK(mode):
+        return
+    wanted = mode | stat.S_IRGRP | (stat.S_IXGRP if execute else 0)
+    if wanted != mode:
+        path.chmod(stat.S_IMODE(wanted))
 
 
 def stale_folders(envs_dir: Path, keep: set[Path]) -> list[Path]:
