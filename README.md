@@ -24,6 +24,9 @@ available, the same steps on CPU otherwise. Each step is checked when the build 
 environments take several GB in `~/.scagent/envs`; `--envs-dir` puts them elsewhere, and `--dry-run`
 shows the plan first. Upgrading rebuilds only environments whose pinned packages changed.
 
+On MSKCC's Iris, add `--site iris`: it uses the Pe'er lab's shared environments and reference
+models, so nothing is built.
+
 **2. Add scagent to your agent:**
 
 ```bash

@@ -21,7 +21,6 @@ from scagent.execution import host
 from scagent.execution.broker import EnvironmentBroker
 from scagent.execution.build import (
     PIXI_INSTALL_HINT,
-    adopt,
     build,
     detect_machine,
     find_pixi,
@@ -36,41 +35,51 @@ class SetupOptions:
     envs_dir: Path | None = None
     cpu_only: bool = False
     site: str | None = None
-    adopt_from: Path | None = None
     pixi: str | None = None
     dry_run: bool = False
     prune: bool = False
 
 
-def _site_environment(site: str) -> dict[str, str]:
-    """Variables from a shipped site file (``--site iris``) or a TOML file the user names."""
+@dataclass(frozen=True)
+class Site:
+    """Shared settings for one place scagent runs, such as a cluster (``compute/sites/*.toml``)."""
 
-    path = Path(site).expanduser()
+    environment: dict[str, str]
+    # Where that place's runtimes are already built, readable by everyone who uses it.
+    envs_dir: Path | None = None
+
+
+def _site(name: str) -> Site:
+    """A shipped site (``--site iris``) or a site file the user names."""
+
+    path = Path(name).expanduser()
     if not path.is_file():
-        path = resources.compute_dir() / "sites" / f"{site}.toml"
+        path = resources.compute_dir() / "sites" / f"{name}.toml"
     if not path.is_file():
         known = sorted(item.stem for item in (resources.compute_dir() / "sites").glob("*.toml"))
         raise EnvironmentProfileError(
-            f"no site named {site!r}; known sites: {', '.join(known) or 'none'}"
+            f"no site named {name!r}; known sites: {', '.join(known) or 'none'}"
         )
     raw = tomli.loads(path.read_text(encoding="utf-8"))
     values = raw.get("environment") or {}
     if not isinstance(values, dict):
         raise EnvironmentProfileError(f"{path}: [environment] must be a table")
-    return {str(key): str(value) for key, value in values.items()}
+    envs_dir = raw.get("envs_dir")
+    return Site(
+        environment={str(key): str(value) for key, value in values.items()},
+        envs_dir=Path(str(envs_dir)).expanduser() if envs_dir else None,
+    )
 
 
 def run(options: SetupOptions, log: Callable[[str], None] | None = None) -> int:
     say = log or (lambda message: print(message, file=sys.stderr))
     pixi = find_pixi(options.pixi)
-    if pixi is None:
-        raise EnvironmentProfileError(PIXI_INSTALL_HINT)
-
     existing = HostConfig.load() or HostConfig()
-    envs_dir = (options.envs_dir or existing.envs_dir or home.home() / "envs").expanduser()
-    environment = dict(existing.environment)
-    if options.site:
-        environment.update(_site_environment(options.site))
+    site = _site(options.site) if options.site else Site(environment={})
+    envs_dir = (
+        options.envs_dir or site.envs_dir or existing.envs_dir or home.home() / "envs"
+    ).expanduser()
+    environment = {**existing.environment, **site.environment}
 
     machine = detect_machine(pixi)
     definitions = host.definitions()
@@ -80,13 +89,16 @@ def run(options: SetupOptions, log: Callable[[str], None] | None = None) -> int:
     say(f"Machine: {machine.platform}, {gpu}. Runtimes go in {envs_dir}")
     for runtime in the_plan.runtimes:
         action = "already built" if runtime.state == "ready" else "to build"
-        if runtime.state != "ready" and options.adopt_from:
-            action = f"to adopt from {options.adopt_from}"
         say(f"  {runtime.name}: {action} ({runtime.folder.name})")
     for capability, reason in sorted(the_plan.skipped.items()):
         say(f"  {capability}: not available here ({reason})")
     if options.dry_run:
         return 0
+    needs_building = [runtime.name for runtime in the_plan.runtimes if runtime.state != "ready"]
+    if needs_building and pixi is None:
+        raise EnvironmentProfileError(
+            f"{', '.join(needs_building)} must be built here. {PIXI_INSTALL_HINT}"
+        )
 
     manifest = resources.compute_dir() / "pixi.toml"
     built: dict[str, BuiltRuntime] = dict(existing.runtimes)
@@ -95,10 +107,8 @@ def run(options: SetupOptions, log: Callable[[str], None] | None = None) -> int:
             built[runtime.name] = BuiltRuntime(
                 runtime.name, runtime.prefix, runtime.lock_hash, runtime.manifest
             )
-        elif options.adopt_from is not None:
-            built[runtime.name] = adopt(runtime, options.adopt_from, manifest=manifest, pixi=pixi)
-            say(f"Adopted {runtime.name} from {built[runtime.name].prefix}")
         else:
+            assert pixi is not None  # checked above
             built[runtime.name] = build(runtime, pixi=pixi, manifest=manifest, log=say)
         # Record each runtime as soon as it exists, so an interrupted setup keeps its progress.
         HostConfig(runtimes=built, environment=environment, envs_dir=envs_dir).write()

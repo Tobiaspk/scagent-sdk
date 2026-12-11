@@ -22,8 +22,8 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import design  # noqa: E402  (sibling module; path inserted above)
-import genes  # noqa: E402
+import genes  # noqa: E402  (sibling modules; path inserted above)
+import groupings  # noqa: E402
 
 ENSEMBL_HUMAN_RE = re.compile(r"^ENSG\d{6,}")
 ENSEMBL_MOUSE_RE = re.compile(r"^ENSMUSG\d{6,}")
@@ -441,15 +441,15 @@ def run(arguments: dict[str, Any], context: Any) -> dict[str, Any]:
     sheet["matrix_signals"] = _matrix_signals(x_facts, uns_keys, var_columns)
     # Which columns could group cells by design and how their groupings nest, so the model can see
     # what integrating over one would also remove. Facts only: no column is assigned a role.
-    design_cols = design.design_columns(obs_frame)
+    design_cols = groupings.design_columns(obs_frame)
     sheet["design_columns"] = {col: int(obs_frame[col].nunique()) for col in design_cols}
     # Crossed pairs are the uninformative default; report only groupings that coincide or nest.
     sheet["design_relations"] = [
         item["text"]
-        for item in design.column_relations(obs_frame, design_cols[:12])
+        for item in groupings.column_relations(obs_frame, design_cols[:12])
         if item["relation"] != "crossed"
     ]
-    sheet["integration_effects"] = design.integration_effects(obs_frame, design_cols[:12])
+    sheet["integration_effects"] = groupings.integration_effects(obs_frame, design_cols[:12])
 
     (context.staging_dir / "dataset-contents.json").write_text(
         json.dumps(sheet, indent=2, sort_keys=True, default=str) + "\n", encoding="utf-8"

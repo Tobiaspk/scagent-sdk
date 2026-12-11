@@ -20,7 +20,7 @@ def _design() -> Any:
         if package.manifest.skill_id == "inspect-dataset"
     )
     tool = next(t for t in package.manifest.tools if t.name == "describe_dataset")
-    return package.load_handler(tool).__globals__["design"]
+    return package.load_handler(tool).__globals__["groupings"]
 
 
 def _obs() -> Any:

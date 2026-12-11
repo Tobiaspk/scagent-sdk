@@ -221,7 +221,6 @@ def _cmd_setup(args: argparse.Namespace) -> int:
             envs_dir=Path(args.envs_dir).expanduser() if args.envs_dir else None,
             cpu_only=args.cpu,
             site=args.site,
-            adopt_from=Path(args.adopt).expanduser() if args.adopt else None,
             pixi=args.pixi,
             dry_run=args.dry_run,
             prune=args.prune,
@@ -376,16 +375,15 @@ def _parser() -> argparse.ArgumentParser:
     )
     setup.add_argument("--cpu", action="store_true", help="build CPU-only runtimes, even with CUDA")
     setup.add_argument(
-        "--site", help="add a site's shared settings, e.g. reference model paths (iris)"
-    )
-    setup.add_argument(
-        "--adopt",
-        help="use Pixi environments already built from an identical lock, from this envs folder",
+        "--site",
+        help="use a site's shared environments and reference models, e.g. iris",
     )
     setup.add_argument("--pixi", help="the pixi executable (default: found on PATH)")
     setup.add_argument("--dry-run", action="store_true", help="show the plan and stop")
     setup.add_argument(
-        "--prune", action="store_true", help="delete runtime folders the new setup no longer uses"
+        "--prune",
+        action="store_true",
+        help="delete runtime folders this setup no longer uses (not in a folder others share)",
     )
     setup.set_defaults(handler=_cmd_setup)
 
