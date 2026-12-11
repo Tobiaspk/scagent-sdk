@@ -24,6 +24,7 @@ from scagent.home import HostConfig
 from scagent.session import AnalysisSession
 from scagent.state.retention import propose_prune, read_state_without_opening
 from scagent.state.store import SessionStore
+from scagent.state.trace import render_lineage
 
 
 def _load_environment_files() -> None:
@@ -115,6 +116,12 @@ def _cmd_session_show(args: argparse.Namespace) -> int:
     value = session.summary()
     value["events"] = [event.to_dict() for event in session.store.events()]
     _print_json(value)
+    return 0
+
+
+def _cmd_session_lineage(args: argparse.Namespace) -> int:
+    session = Path(args.session).expanduser() if args.session else None
+    print(render_lineage(args.targets, session), end="")
     return 0
 
 
@@ -359,6 +366,19 @@ def _parser() -> argparse.ArgumentParser:
     show.add_argument("session_id")
     _add_sessions_root(show)
     show.set_defaults(handler=_cmd_session_show)
+
+    lineage = actions.add_parser(
+        "lineage", help="trace how session outputs were made, step by step (read-only)"
+    )
+    lineage.add_argument(
+        "targets",
+        nargs="+",
+        help="artifact file, figures/ or code/ file, or execution ID",
+    )
+    lineage.add_argument(
+        "--session", help="session directory (default: the folder above the first target)"
+    )
+    lineage.set_defaults(handler=_cmd_session_lineage)
 
     storage = actions.add_parser(
         "storage", help="report artifact storage and what a prune would reclaim (read-only)"
