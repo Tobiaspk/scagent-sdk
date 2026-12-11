@@ -1,0 +1,30 @@
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.13"]
+    env:
+      # Overrides .python-version for every uv command in this job.
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install
+        run: uv sync --locked --all-extras
+      - name: Lint
+        run: uv run --no-sync ruff check src tests skills/*/scripts
+      - name: Types
+        run: uv run --no-sync mypy src/scagent
+      - name: Tests
+        run: uv run --no-sync python -m pytest
+      - name: Skills validate
+        run: uv run --no-sync scagent capability validate

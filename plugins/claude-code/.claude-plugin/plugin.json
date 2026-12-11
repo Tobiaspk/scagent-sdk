@@ -17,8 +17,6 @@
     "scagent": {
       "command": "uvx",
       "args": [
-        "--from",
-        "git+https://github.com/sail-mskcc/scagent",
         "scagent",
         "mcp"
       ],

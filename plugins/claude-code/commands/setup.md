@@ -11,8 +11,8 @@ Set up scagent's compute environments with `scagent setup`.
 2. Show the plan first, then build, running the second command in the background:
 
    ```bash
-   uvx --from git+https://github.com/sail-mskcc/scagent scagent setup --dry-run [--envs-dir DIR]
-   uvx --from git+https://github.com/sail-mskcc/scagent scagent setup [--envs-dir DIR]
+   uvx scagent setup --dry-run [--envs-dir DIR]
+   uvx scagent setup [--envs-dir DIR]
    ```
 
    Setup needs [Pixi](https://pixi.sh); if it reports Pixi missing, show the user the install

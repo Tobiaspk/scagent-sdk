@@ -18,7 +18,7 @@ import stat
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from scagent.errors import EnvironmentProfileError
@@ -180,7 +180,7 @@ def _mark_built(runtime: PlannedRuntime, how: str, pixi_version: str) -> None:
         "lock_hash": runtime.lock_hash,
         "how": how,
         "pixi": pixi_version,
-        "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
     (runtime.folder / _BUILT_MARKER).write_text(json.dumps(record, indent=2) + "\n", "utf-8")
 
