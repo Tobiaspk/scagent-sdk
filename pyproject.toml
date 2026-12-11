@@ -41,7 +41,7 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/sail-mskcc/scagent"
+Homepage = "https://sail-mskcc.github.io/scagent/"
 Repository = "https://github.com/sail-mskcc/scagent"
 Issues = "https://github.com/sail-mskcc/scagent/issues"
 
@@ -52,6 +52,10 @@ sc-agent = "scagent.cli:main"
 
 [tool.hatch.version]
 path = "src/scagent/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+# Notes for coding agents working in this repository; not part of the package.
+exclude = ["AGENTS.md", "CLAUDE.md"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/scagent"]

@@ -387,7 +387,8 @@ def _parser() -> argparse.ArgumentParser:
     setup.add_argument("--cpu", action="store_true", help="build CPU-only runtimes, even with CUDA")
     setup.add_argument(
         "--site",
-        help="use a site's shared environments and reference models, e.g. iris",
+        metavar="SITE_FILE",
+        help="a site file from your group: shared environments and reference model paths",
     )
     setup.add_argument("--pixi", help="the pixi executable (default: found on PATH)")
     setup.add_argument("--dry-run", action="store_true", help="show the plan and stop")

@@ -236,17 +236,17 @@
           available, the same steps on CPU otherwise) and checks each one.</p>
         <div class="tabs" role="tablist" aria-label="Machine">
           <button role="tab" aria-selected="true" aria-controls="setup-any" id="tab-any">Any machine</button>
-          <button role="tab" aria-selected="false" aria-controls="setup-iris" id="tab-iris" tabindex="-1">MSKCC Iris</button>
+          <button role="tab" aria-selected="false" aria-controls="setup-shared" id="tab-shared" tabindex="-1">Shared cluster</button>
         </div>
         <div role="tabpanel" id="setup-any" aria-labelledby="tab-any">
           <div class="code"><pre><code>uvx sc-agent setup</code></pre><button class="copy" type="button">Copy</button></div>
           <p class="note">The environments take several GB in <code>~/.scagent/envs</code>.
             <code>--envs-dir</code> puts them elsewhere; <code>--dry-run</code> shows the plan first.</p>
         </div>
-        <div role="tabpanel" id="setup-iris" aria-labelledby="tab-iris" hidden>
-          <div class="code"><pre><code>uvx sc-agent setup --site iris</code></pre><button class="copy" type="button">Copy</button></div>
-          <p class="note">Uses the Pe'er lab's shared environments and reference models, so it builds nothing
-            and takes seconds.</p>
+        <div role="tabpanel" id="setup-shared" aria-labelledby="tab-shared" hidden>
+          <div class="code"><pre><code>uvx sc-agent setup --site /path/to/site.toml</code></pre><button class="copy" type="button">Copy</button></div>
+          <p class="note">If your group keeps a scagent site file on a cluster, setup uses its already-built
+            environments and reference models, so it builds nothing and takes seconds.</p>
         </div>
       </li>
       <li>
@@ -309,7 +309,7 @@ Explain what you find and how confident you are.</code></pre><button class="copy
   <section>
     <h2>Requirements</h2>
     <dl class="reqs">
-      <dt>Tools</dt><dd><a href="https://docs.astral.sh/uv/">uv</a>, and <a href="https://pixi.sh">Pixi</a> to build environments (not needed on Iris)</dd>
+      <dt>Tools</dt><dd><a href="https://docs.astral.sh/uv/">uv</a>, and <a href="https://pixi.sh">Pixi</a> to build environments (not needed with a shared site file)</dd>
       <dt>Systems</dt><dd>Linux (x86-64 or ARM), macOS 14+ on Apple silicon</dd>
       <dt>GPU</dt><dd>Optional. Used when available; CellBender needs CUDA</dd>
       <dt>Agents</dt><dd>Tested with Claude Code, Codex and OpenCode; any MCP client works</dd>
