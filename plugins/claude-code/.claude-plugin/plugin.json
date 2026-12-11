@@ -2,7 +2,7 @@
   "name": "scagent",
   "description": "Single-cell RNA-seq analysis with versioned, deterministic steps and a durable record of every analysis",
   "author": {
-    "name": "scagent contributors"
+    "name": "Hussen Mohammed Ibrahim"
   },
   "userConfig": {
     "tavily_api_key": {
