@@ -1,9 +1,13 @@
 name: checks
 
+# Pull requests only: GitHub tests the merged result, so main is not tested again after a merge.
+# Changes that only touch docs or the site skip the checks.
 on:
   pull_request:
-  push:
-    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "site/**"
+      - "LICENSE"
 
 jobs:
   checks:
@@ -18,6 +22,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
       - name: Install
         run: uv sync --locked --all-extras
       - name: Lint

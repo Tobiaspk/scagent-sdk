@@ -38,6 +38,7 @@ dev = [
   "ruff>=0.9",
   "mypy>=1.13",
   "types-pyyaml>=6.0",
+  "pytest-xdist>=3.6",
 ]
 
 [project.urls]
@@ -66,7 +67,7 @@ packages = ["src/scagent"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+addopts = "-q -n auto"  # parallel; pytest-xdist is in the dev extra
 
 [tool.ruff]
 line-length = 100
