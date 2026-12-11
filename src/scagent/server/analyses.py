@@ -1,43 +1,101 @@
-"""Which analysis in a project folder the server is working on.
+"""Where analyses live, and which one this conversation is working on.
 
-An analysis is a durable scientific session under the project's sessions folder. The open one is
-recorded in that folder (``.open-analysis``), not in any chat, so a new conversation or a restarted
-client continues the same analysis until someone opens or starts a different one.
+An analysis sits beside its data: starting one on ``/data/pbmc/pbmc.h5ad`` creates it in
+``/data/pbmc/scagent/``, so every analysis of a dataset is kept with it, whichever folder the agent
+was started from. When the data folder is not writable the analysis goes in ``~/.scagent/analyses``
+instead. A small index in the scagent home remembers where each analysis is, so earlier work can
+be listed and reopened from anywhere.
+
+The open analysis belongs to this server, which is one conversation: a new conversation starts or
+opens one explicitly, and two conversations never switch each other's analysis.
 """
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from scagent import home
 from scagent.capabilities.executor import CapabilityExecutor
 from scagent.capabilities.readiness import EnvironmentReadiness, ReadinessReport
 from scagent.errors import ScagentError
 from scagent.execution.broker import EnvironmentBroker
 from scagent.session import AnalysisSession
-from scagent.state.store import SessionStore
 
-OPEN_POINTER = ".open-analysis"
+FOLDER_BESIDE_DATA = "scagent"
 
 
 class NoOpenAnalysis(ScagentError):
     """A capability was called before any analysis was started or opened."""
 
 
+class AnalysisIndex:
+    """Where each known analysis lives: ``{analysis_id: {"folder", "dataset"}}``, paths only."""
+
+    def __init__(self, path: Path):
+        self.path = path
+
+    def entries(self) -> dict[str, dict[str, str]]:
+        try:
+            value = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        analyses = value.get("analyses") if isinstance(value, dict) else None
+        return analyses if isinstance(analyses, dict) else {}
+
+    def add(self, analysis_id: str, folder: Path, dataset: str | None) -> None:
+        with self._locked():
+            entries = self.entries()
+            entries[analysis_id] = {"folder": str(folder), "dataset": dataset or ""}
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            handle, temporary = tempfile.mkstemp(dir=self.path.parent, prefix=".analyses.")
+            with os.fdopen(handle, "w", encoding="utf-8") as stream:
+                json.dump({"analyses": entries}, stream, indent=2, sort_keys=True)
+            os.replace(temporary, self.path)
+
+    @contextmanager
+    def _locked(self) -> Iterator[None]:
+        """Serialise writers, so two conversations starting analyses never lose an entry."""
+
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.path.with_name(self.path.name + ".lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
+
+
+def default_index() -> AnalysisIndex:
+    return AnalysisIndex(home.home() / "analyses.json")
+
+
+def indexed_folders() -> dict[str, Path]:
+    """Known analyses that still exist: ``{analysis_id: folder}``."""
+
+    return {
+        analysis_id: Path(entry.get("folder", ""))
+        for analysis_id, entry in default_index().entries().items()
+        if _metadata(Path(entry.get("folder", ""))) is not None
+    }
+
+
 class AnalysisCatalog:
     def __init__(
         self,
-        sessions_root: Path,
+        index: AnalysisIndex | None = None,
         *,
+        fallback_root: Path | None = None,
         environment_broker: EnvironmentBroker | None = None,
         readiness: tuple[ReadinessReport, ...] = (),
         environments: tuple[EnvironmentReadiness, ...] = (),
         capabilities: list[dict[str, Any]] | None = None,
     ):
-        self.sessions_root = sessions_root
+        self.index = index or default_index()
+        self.fallback_root = fallback_root or home.home() / "analyses"
         self.environment_broker = environment_broker
         self.readiness = readiness
         self.environments = environments
@@ -45,66 +103,92 @@ class AnalysisCatalog:
         self._session: AnalysisSession | None = None
         self._executor: CapabilityExecutor | None = None
 
-    @property
-    def pointer_path(self) -> Path:
-        return self.sessions_root / OPEN_POINTER
-
     def list(self) -> list[dict[str, Any]]:
-        if not self.sessions_root.is_dir():
-            return []
-        open_id = self._recorded_open_id()
-        return [
-            {
-                "analysis_id": item.session_id,
-                "title": item.title,
-                "created_at": item.created_at,
-                "updated_at": item.updated_at,
-                "open": item.session_id == open_id,
-            }
-            for item in SessionStore.list_sessions(self.sessions_root)
-        ]
+        """Every known analysis that still exists, most recently changed first."""
 
-    def start(self, title: str) -> AnalysisSession:
-        self.sessions_root.mkdir(parents=True, exist_ok=True)
-        session = AnalysisSession.create(self.sessions_root, title=title)
+        items = []
+        for analysis_id, entry in self.index.entries().items():
+            folder = Path(entry.get("folder", ""))
+            metadata = _metadata(folder)
+            if metadata is None:
+                continue
+            items.append(
+                {
+                    "analysis_id": analysis_id,
+                    "title": metadata.get("title"),
+                    "dataset": entry.get("dataset") or None,
+                    "folder": str(folder),
+                    "created_at": metadata.get("created_at"),
+                    "updated_at": metadata.get("updated_at"),
+                    "open": self._session is not None and self._session.session_id == analysis_id,
+                }
+            )
+        return sorted(items, key=lambda item: str(item["updated_at"]), reverse=True)
+
+    def start(self, title: str, dataset: str) -> AnalysisSession:
+        data = Path(dataset).expanduser().resolve()
+        if not data.exists():
+            raise ScagentError(f"dataset not found: {data}")
+        root = data.parent / FOLDER_BESIDE_DATA
+        beside_data = _writable(root)
+        if not beside_data:
+            root = self.fallback_root
+        session = AnalysisSession.create(root, title=title)
+        session.store.record(
+            "analysis.placed",
+            payload={
+                "dataset": str(data),
+                "folder": str(session.directory),
+                "beside_data": beside_data,
+            },
+        )
+        self.index.add(session.session_id, session.directory, str(data))
         self._activate(session)
         return session
 
-    def open(self, analysis_id: str) -> AnalysisSession:
-        if self._session is not None and self._session.session_id == analysis_id:
+    def open(self, analysis: str) -> AnalysisSession:
+        """Open by analysis id, or by the path of an analysis folder (which is then indexed)."""
+
+        folder = self._folder(analysis)
+        if self._session is not None and self._session.directory == folder:
             # Already open: re-activating would re-run pending recovery, which would quarantine
             # the staging directory of a step that is still running.
             return self._session
-        session = AnalysisSession.resume(self.sessions_root, analysis_id)
+        session = AnalysisSession.resume(folder.parent, folder.name)
+        entry = self.index.entries().get(session.session_id, {})
+        if Path(entry.get("folder", "")) != session.directory:
+            self.index.add(session.session_id, session.directory, entry.get("dataset"))
         self._activate(session)
         return session
 
     def current(self) -> tuple[AnalysisSession, CapabilityExecutor]:
-        """The open analysis and its executor, reopening the recorded one after a restart."""
-
-        if self._session is None:
-            recorded = self._recorded_open_id()
-            if recorded is None:
-                raise NoOpenAnalysis(
-                    f"No analysis is open in {self.sessions_root}. Call start_analysis for new "
-                    "work, or list_analyses and open_analysis to continue an existing one."
-                )
-            self.open(recorded)
-        assert self._session is not None and self._executor is not None
+        if self._session is None or self._executor is None:
+            raise NoOpenAnalysis(
+                "No analysis is open in this conversation. Call start_analysis with the dataset "
+                "for new work, or list_analyses and open_analysis to continue earlier work."
+            )
         return self._session, self._executor
 
     def current_or_none(self) -> AnalysisSession | None:
-        try:
-            return self.current()[0]
-        except NoOpenAnalysis:
-            return None
+        return self._session
+
+    def _folder(self, analysis: str) -> Path:
+        entry = self.index.entries().get(analysis)
+        if entry is not None:
+            folder = Path(entry.get("folder", ""))
+        else:
+            folder = Path(analysis).expanduser().resolve()
+        if _metadata(folder) is None:
+            raise ScagentError(
+                f"no analysis {analysis!r}: give an id from list_analyses or an analysis folder"
+            )
+        return folder
 
     def _activate(self, session: AnalysisSession) -> None:
         executor = CapabilityExecutor(session, environment_broker=self.environment_broker)
         executor.recover_pending()
         self._record_host(session)
         self._session, self._executor = session, executor
-        self._write_pointer(session.session_id)
 
     def _record_host(self, session: AnalysisSession) -> None:
         """Record what this host could run when the analysis was opened, for provenance."""
@@ -123,19 +207,18 @@ class AnalysisCatalog:
                 payload={"skills": self.capabilities},
             )
 
-    def _recorded_open_id(self) -> str | None:
-        try:
-            value = json.loads(self.pointer_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
-        analysis_id = value.get("analysis_id") if isinstance(value, dict) else None
-        if not isinstance(analysis_id, str):
-            return None
-        return analysis_id if (self.sessions_root / analysis_id).is_dir() else None
 
-    def _write_pointer(self, analysis_id: str) -> None:
-        self.sessions_root.mkdir(parents=True, exist_ok=True)
-        handle, temporary = tempfile.mkstemp(dir=self.sessions_root, prefix=".open-analysis.")
-        with os.fdopen(handle, "w", encoding="utf-8") as stream:
-            json.dump({"analysis_id": analysis_id}, stream)
-        os.replace(temporary, self.pointer_path)
+def _metadata(folder: Path) -> dict[str, Any] | None:
+    try:
+        value = json.loads((folder / "session.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _writable(root: Path) -> bool:
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return False
+    return os.access(root, os.W_OK | os.X_OK)

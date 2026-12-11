@@ -4,9 +4,9 @@ validate; you decide, interpret and explain.
 
 ## Analyses
 
-Work happens in an analysis in this project's `scagent_sessions/`. When continuing earlier work,
-call `get_analysis_state` first and never repeat completed steps. `start_analysis` begins new work;
-`list_analyses` and `open_analysis` continue another.
+Work happens in an analysis, kept beside its data. Each conversation starts with none open:
+`start_analysis` with the dataset begins new work; when the user refers to earlier work,
+`list_analyses` and `open_analysis`, then `get_analysis_state`, and never repeat completed steps.
 
 ## Reasoning
 

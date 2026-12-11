@@ -21,6 +21,7 @@ from scagent.capabilities.executor import CapabilityExecutor
 from scagent.capabilities.registry import CapabilityRegistry
 from scagent.server import AnalysisCatalog, build_server
 from scagent.server import app as server_app
+from scagent.server.analyses import AnalysisIndex
 from scagent.session import AnalysisSession
 
 SKILLS_ROOT = Path(__file__).parents[2] / "skills"
@@ -53,12 +54,16 @@ class _Request(types.Request):
 
 
 def _run(
-    sessions_root: Path,
+    home: Path,
     body: Callable[[Client], Awaitable[Any]],
     *,
     tasks: bool = False,
 ) -> Any:
-    server = build_server(REGISTRY, AnalysisCatalog(sessions_root), packages=PACKAGES)
+    """One conversation: a fresh server whose analysis index lives under ``home``."""
+
+    index = AnalysisIndex(home / "analyses.json")
+    catalog = AnalysisCatalog(index, fallback_root=home / "fallback")
+    server = build_server(REGISTRY, catalog, packages=PACKAGES)
 
     async def main() -> Any:
         extensions = [TasksDeclared()] if tasks else []
@@ -80,9 +85,26 @@ def _text(result: Any) -> str:
     return "\n".join(block.text for block in result.content if block.type == "text")
 
 
-def _only_session(sessions: Path) -> AnalysisSession:
-    (session_dir,) = [path for path in sessions.iterdir() if path.is_dir()]
-    return AnalysisSession.resume(sessions, session_dir.name)
+def _dataset(tmp_path: Path) -> Path:
+    """A small HDF5-looking file in its own data folder."""
+
+    dataset = tmp_path / "data" / "sample.h5ad"
+    dataset.parent.mkdir(exist_ok=True)
+    if not dataset.exists():
+        dataset.write_bytes(b"\x89HDF\r\n\x1a\n" + b"data")
+    return dataset
+
+
+def _start(title: str, tmp_path: Path) -> dict[str, str]:
+    return {"title": title, "dataset": str(_dataset(tmp_path))}
+
+
+def _only_session(tmp_path: Path) -> AnalysisSession:
+    """The one analysis kept beside the test dataset."""
+
+    beside = _dataset(tmp_path).parent / "scagent"
+    (session_dir,) = [path for path in beside.iterdir() if path.is_dir()]
+    return AnalysisSession.resume(beside, session_dir.name)
 
 
 def _slow_execute(seconds: float, *, record: list[str] | None = None) -> Any:
@@ -136,28 +158,73 @@ def test_capability_before_any_analysis_is_refused_with_next_step(tmp_path: Path
     assert "start_analysis" in _text(result)
 
 
-def test_open_analysis_survives_a_restart(tmp_path: Path) -> None:
-    sessions = tmp_path / "sessions"
+def test_an_analysis_is_kept_beside_its_data(tmp_path: Path) -> None:
+    async def start(client: Client) -> Any:
+        return await client.call_tool("start_analysis", _start("PBMC", tmp_path))
+
+    started = json.loads(_text(_run(tmp_path / "home", start)))
+
+    assert Path(started["folder"]).parent == _dataset(tmp_path).parent / "scagent"
+    events = [event.kind for event in _only_session(tmp_path).store.events()]
+    assert "analysis.placed" in events
+
+
+def test_a_new_conversation_reopens_earlier_work_only_when_asked(tmp_path: Path) -> None:
+    home = tmp_path / "home"
 
     async def start(client: Client) -> Any:
-        return await client.call_tool("start_analysis", {"title": "PBMC"})
+        return await client.call_tool("start_analysis", _start("PBMC", tmp_path))
 
-    started = json.loads(_text(_run(sessions, start)))
+    started = json.loads(_text(_run(home, start)))
 
-    async def listing(client: Client) -> Any:
-        return await client.call_tool("list_analyses", {})
+    async def later(client: Client) -> Any:
+        before = await client.call_tool("get_analysis_state", {})
+        listed = json.loads(_text(await client.call_tool("list_analyses", {})))["analyses"]
+        await client.call_tool("open_analysis", {"analysis": started["analysis_id"]})
+        after = await client.call_tool("get_analysis_state", {})
+        return before, listed, after
 
-    analyses = json.loads(_text(_run(sessions, listing)))["analyses"]
-    assert analyses == [
-        analyses[0] | {"analysis_id": started["analysis_id"], "title": "PBMC", "open": True}
+    before, listed, after = _run(home, later)
+
+    assert before.is_error and "start_analysis" in _text(before)
+    assert [(item["analysis_id"], item["title"], item["open"]) for item in listed] == [
+        (started["analysis_id"], "PBMC", False)
     ]
+    assert listed[0]["dataset"] == str(_dataset(tmp_path).resolve())
+    assert not after.is_error and started["analysis_id"] in _text(after)
 
-    async def state(client: Client) -> Any:
-        return await client.call_tool("get_analysis_state", {})
 
-    restored = _run(sessions, state)
-    assert not restored.is_error
-    assert started["analysis_id"] in _text(restored)
+def test_an_analysis_folder_can_be_opened_by_path(tmp_path: Path) -> None:
+    async def start(client: Client) -> Any:
+        return await client.call_tool("start_analysis", _start("PBMC", tmp_path))
+
+    started = json.loads(_text(_run(tmp_path / "first-home", start)))
+
+    async def open_by_path(client: Client) -> Any:
+        opened = await client.call_tool("open_analysis", {"analysis": started["folder"]})
+        listed = json.loads(_text(await client.call_tool("list_analyses", {})))["analyses"]
+        return opened, listed
+
+    opened, listed = _run(tmp_path / "other-home", open_by_path)
+
+    assert not opened.is_error, _text(opened)
+    assert [item["open"] for item in listed] == [True]
+
+
+def test_read_only_data_falls_back_to_the_home(tmp_path: Path) -> None:
+    data_folder = _dataset(tmp_path).parent
+    data_folder.chmod(0o555)
+    try:
+
+        async def start(client: Client) -> Any:
+            return await client.call_tool("start_analysis", _start("PBMC", tmp_path))
+
+        started = json.loads(_text(_run(tmp_path / "home", start)))
+    finally:
+        data_folder.chmod(0o755)
+
+    assert Path(started["folder"]).parent == tmp_path / "home" / "fallback"
+    assert not (data_folder / "scagent").exists()
 
 
 def test_capability_call_is_executed_and_committed(tmp_path: Path) -> None:
@@ -166,7 +233,7 @@ def test_capability_call_is_executed_and_committed(tmp_path: Path) -> None:
     dataset.write_bytes(b"\x89HDF\r\n\x1a\n" + b"data")
 
     async def body(client: Client) -> Any:
-        await client.call_tool("start_analysis", {"title": "inspect"})
+        await client.call_tool("start_analysis", _start("inspect", tmp_path))
         return await client.call_tool(
             "inspect_dataset", {"path": str(dataset), "hash_mode": "full"}
         )
@@ -175,7 +242,7 @@ def test_capability_call_is_executed_and_committed(tmp_path: Path) -> None:
 
     assert not result.is_error, _text(result)
     envelope = json.loads(result.content[0].text)
-    session = _only_session(sessions)
+    session = _only_session(tmp_path)
     assert session.store.state.facts["dataset"]["format"]["byte_signature"] == "hdf5"
     assert envelope["scagent_execution_id"] in session.store.state.artifacts
     kinds = [event.kind for event in session.store.events()]
@@ -186,7 +253,7 @@ def test_declared_floor_refuses_the_call_and_commits_nothing(tmp_path: Path) -> 
     sessions = tmp_path / "sessions"
 
     async def body(client: Client) -> Any:
-        await client.call_tool("start_analysis", {"title": "floors"})
+        await client.call_tool("start_analysis", _start("floors", tmp_path))
         return await client.call_tool(
             "remove_ambient_background", {"path": str(tmp_path / "raw_feature_bc_matrix.h5")}
         )
@@ -195,7 +262,7 @@ def test_declared_floor_refuses_the_call_and_commits_nothing(tmp_path: Path) -> 
 
     assert result.is_error
     assert "scientific floor denied execution" in _text(result)
-    assert _only_session(sessions).store.state.artifacts == {}
+    assert _only_session(tmp_path).store.state.artifacts == {}
 
 
 def test_skills_are_served_three_ways_from_the_same_files(tmp_path: Path) -> None:
@@ -234,7 +301,7 @@ def test_fast_call_with_tasks_declared_is_answered_directly(tmp_path: Path) -> N
     dataset.write_bytes(b"\x89HDF\r\n\x1a\n" + b"data")
 
     async def body(client: Client) -> Any:
-        await client.call_tool("start_analysis", {"title": "fast"})
+        await client.call_tool("start_analysis", _start("fast", tmp_path))
         return await _send(
             client, "tools/call", name="inspect_dataset", arguments={"path": str(dataset)}
         )
@@ -252,7 +319,7 @@ def test_slow_call_becomes_a_task_whose_end_is_the_answer(
     monkeypatch.setattr(server_app, "TASK_WAIT_SECONDS", 0.1)
 
     async def body(client: Client) -> Any:
-        await client.call_tool("start_analysis", {"title": "tasks"})
+        await client.call_tool("start_analysis", _start("tasks", tmp_path))
         made = await _send(client, "tools/call", name="train_scvi_latent", arguments={})
         first = await _send(client, "tasks/get", task_id=made["taskId"])
         await anyio.sleep(0.8)
@@ -292,7 +359,7 @@ def test_without_tasks_a_slow_call_returns_a_handle_to_follow(
         progress.append(message)
 
     async def body(client: Client) -> Any:
-        await client.call_tool("start_analysis", {"title": "handle"})
+        await client.call_tool("start_analysis", _start("handle", tmp_path))
         first = await client.call_tool("train_scvi_latent", {}, progress_callback=on_progress)
         handle = json.loads(_text(first))
         final = await client.call_tool(
@@ -317,7 +384,7 @@ def test_version_changing_calls_cannot_overlap(
     monkeypatch.setattr(server_app, "INLINE_WAIT_SECONDS", 0.1)
 
     async def body(client: Client) -> Any:
-        await client.call_tool("start_analysis", {"title": "overlap"})
+        await client.call_tool("start_analysis", _start("overlap", tmp_path))
         await client.call_tool("train_scvi_latent", {})
         blocked = await client.call_tool("compute_single_cell_pca", {})
         await client.call_tool("compute_single_cell_pca", {"branch_from": "some-version"})
