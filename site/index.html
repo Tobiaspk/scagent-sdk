@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>scagent: single-cell analysis for the agent you already use</title>
+<meta name="description" content="scagent is an MCP server for single-cell RNA-seq analysis. Add it to Claude Code, Codex, OpenCode or any MCP client; it runs versioned, deterministic steps on your machine and keeps a durable record of every analysis.">
+<style>
+  :root {
+    --bg: #fbfbf9;
+    --text: #1d1f1e;
+    --muted: #5f6662;
+    --faint: #e6e7e3;
+    --code-bg: #f1f2ee;
+    --accent: #1f6f5c;
+    --accent-soft: #e3efea;
+    --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141615;
+      --text: #e8eae6;
+      --muted: #a0a7a2;
+      --faint: #2a2e2c;
+      --code-bg: #1d201f;
+      --accent: #6fc3a9;
+      --accent-soft: #1d2b26;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 17px/1.6 var(--sans);
+  }
+  main { max-width: 720px; margin: 0 auto; padding: 72px 24px 48px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  header { margin-bottom: 64px; }
+  .wordmark {
+    font: 600 15px/1 var(--mono);
+    letter-spacing: 0.02em;
+    color: var(--accent);
+    margin: 0 0 28px;
+  }
+  h1 {
+    font-size: clamp(30px, 5vw, 40px);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    font-weight: 650;
+    margin: 0 0 20px;
+  }
+  .lede { font-size: 19px; color: var(--muted); margin: 0 0 28px; max-width: 620px; }
+  .links { display: flex; gap: 20px; font-size: 15px; flex-wrap: wrap; }
+  h2 {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 72px 0 24px;
+  }
+  section > p { margin: 0 0 16px; }
+  ol.steps { list-style: none; padding: 0; margin: 0; counter-reset: step; }
+  ol.steps > li { counter-increment: step; position: relative; padding-left: 44px; margin-bottom: 44px; }
+  ol.steps > li::before {
+    content: counter(step);
+    position: absolute; left: 0; top: 1px;
+    width: 28px; height: 28px; border-radius: 50%;
+    background: var(--accent-soft); color: var(--accent);
+    font: 600 14px/28px var(--mono); text-align: center;
+  }
+  .step-title { font-weight: 600; margin: 0 0 6px; }
+  .step-body { color: var(--muted); margin: 0 0 14px; }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px; }
+  .tabs button {
+    font: 500 14px/1 var(--sans);
+    color: var(--muted);
+    background: none; border: 1px solid transparent; border-radius: 6px;
+    padding: 7px 10px; cursor: pointer;
+  }
+  .tabs button[aria-selected="true"] { color: var(--text); border-color: var(--faint); background: var(--code-bg); }
+  .tabs button:focus-visible, .copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .code {
+    position: relative;
+    background: var(--code-bg);
+    border: 1px solid var(--faint);
+    border-radius: 8px;
+  }
+  .code pre {
+    margin: 0; padding: 16px 84px 16px 16px;
+    overflow-x: auto;
+    font: 14px/1.6 var(--mono);
+  }
+  .code.wrap pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .copy {
+    position: absolute; top: 10px; right: 10px;
+    font: 500 12px/1 var(--sans);
+    color: var(--muted);
+    background: var(--bg); border: 1px solid var(--faint); border-radius: 6px;
+    padding: 6px 9px; cursor: pointer;
+  }
+  .copy:hover { color: var(--text); }
+  .note { font-size: 14px; color: var(--muted); margin: 10px 0 0; }
+  code { font: 0.88em var(--mono); background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  .code code { background: none; padding: 0; font-size: inherit; }
+  [hidden] { display: none !important; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 28px 40px; }
+  .grid h3 { font-size: 16px; margin: 0 0 6px; }
+  .grid p { margin: 0; color: var(--muted); font-size: 15.5px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; list-style: none; }
+  .chips li {
+    font-size: 14px; padding: 5px 11px;
+    border: 1px solid var(--faint); border-radius: 999px; color: var(--text);
+  }
+  dl.reqs { display: grid; grid-template-columns: max-content 1fr; gap: 10px 28px; margin: 0; }
+  dl.reqs dt { color: var(--muted); }
+  dl.reqs dd { margin: 0; }
+  footer {
+    margin-top: 88px; padding-top: 24px;
+    border-top: 1px solid var(--faint);
+    font-size: 14px; color: var(--muted);
+    display: flex; gap: 20px; flex-wrap: wrap;
+  }
+  @media (max-width: 520px) {
+    main { padding-top: 48px; }
+    ol.steps > li { padding-left: 0; padding-top: 40px; }
+    dl.reqs { grid-template-columns: 1fr; gap: 2px; }
+    dl.reqs dd { margin-bottom: 10px; }
+    .code pre { padding-right: 16px; font-size: 12px; }
+    .copy { position: static; display: block; margin: 0 10px 10px auto; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="wordmark">scagent</p>
+    <h1>Single-cell analysis for the agent you already use.</h1>
+    <p class="lede">scagent gives Claude Code, Codex, OpenCode or any MCP client a full single-cell RNA-seq
+      toolkit. Your agent decides what to do and explains it. scagent runs each step as versioned,
+      deterministic code on your machine and keeps a record of the whole analysis.</p>
+    <nav class="links">
+      <a href="#get-started">Get started</a>
+      <a href="https://github.com/sail-mskcc/scagent">GitHub</a>
+      <a href="https://pypi.org/project/sc-agent/">PyPI</a>
+    </nav>
+  </header>
+
+  <section id="get-started">
+    <h2>Get started</h2>
+    <ol class="steps">
+      <li>
+        <p class="step-title">Add scagent to your agent</p>
+        <p class="step-body">Your agent starts scagent itself when it needs it. There is nothing to install by hand.</p>
+        <div class="tabs" role="tablist" aria-label="Agent">
+          <button role="tab" aria-selected="true" aria-controls="agent-claude" id="tab-claude">Claude Code</button>
+          <button role="tab" aria-selected="false" aria-controls="agent-codex" id="tab-codex" tabindex="-1">Codex</button>
+          <button role="tab" aria-selected="false" aria-controls="agent-opencode" id="tab-opencode" tabindex="-1">OpenCode</button>
+          <button role="tab" aria-selected="false" aria-controls="agent-plugin" id="tab-plugin" tabindex="-1">Claude Code plugin</button>
+        </div>
+        <div role="tabpanel" id="agent-claude" aria-labelledby="tab-claude">
+          <div class="code"><pre><code>claude mcp add scagent -- uvx sc-agent mcp</code></pre><button class="copy" type="button">Copy</button></div>
+        </div>
+        <div role="tabpanel" id="agent-codex" aria-labelledby="tab-codex" hidden>
+          <div class="code"><pre><code>codex mcp add scagent -- uvx sc-agent mcp</code></pre><button class="copy" type="button">Copy</button></div>
+          <p class="note">Codex asks you to approve each call. To allow them all, add
+            <code>default_tools_approval_mode = "approve"</code> under <code>[mcp_servers.scagent]</code>
+            in <code>~/.codex/config.toml</code>.</p>
+        </div>
+        <div role="tabpanel" id="agent-opencode" aria-labelledby="tab-opencode" hidden>
+          <div class="code"><pre><code>{
+  "mcp": {
+    "scagent": {
+      "type": "local",
+      "command": ["uvx", "sc-agent", "mcp"]
+    }
+  }
+}</code></pre><button class="copy" type="button">Copy</button></div>
+          <p class="note">Add this to <code>opencode.json</code> in your project or in <code>~/.config/opencode/</code>.</p>
+        </div>
+        <div role="tabpanel" id="agent-plugin" aria-labelledby="tab-plugin" hidden>
+          <div class="code"><pre><code>/plugin install scagent --marketplace sail-mskcc/scagent</code></pre><button class="copy" type="button">Copy</button></div>
+          <p class="note">Run inside Claude Code. The plugin also adds <code>/scagent:setup</code> for step 2.</p>
+        </div>
+        <p class="note">Other MCP clients use the same command: <code>uvx sc-agent mcp</code>. Desktop apps that
+          do not read your shell's <code>PATH</code> need the full path to <code>uvx</code>.</p>
+      </li>
+      <li>
+        <p class="step-title">Set up the machine once</p>
+        <p class="step-body">This builds the scientific environments the machine can run (RAPIDS where CUDA is
+          available, the same steps on CPU otherwise) and checks each one.</p>
+        <div class="tabs" role="tablist" aria-label="Machine">
+          <button role="tab" aria-selected="true" aria-controls="setup-any" id="tab-any">Any machine</button>
+          <button role="tab" aria-selected="false" aria-controls="setup-iris" id="tab-iris" tabindex="-1">MSKCC Iris</button>
+        </div>
+        <div role="tabpanel" id="setup-any" aria-labelledby="tab-any">
+          <div class="code"><pre><code>uvx sc-agent setup</code></pre><button class="copy" type="button">Copy</button></div>
+          <p class="note">The environments take several GB in <code>~/.scagent/envs</code>.
+            <code>--envs-dir</code> puts them elsewhere; <code>--dry-run</code> shows the plan first.</p>
+        </div>
+        <div role="tabpanel" id="setup-iris" aria-labelledby="tab-iris" hidden>
+          <div class="code"><pre><code>uvx sc-agent setup --site iris</code></pre><button class="copy" type="button">Copy</button></div>
+          <p class="note">Uses the Pe'er lab's shared environments and reference models, so it builds nothing
+            and takes seconds.</p>
+        </div>
+      </li>
+      <li>
+        <p class="step-title">Ask for an analysis</p>
+        <p class="step-body">Open your agent in a project folder and describe what you want, for example:</p>
+        <div class="code wrap"><pre><code>Analyze ./pbmc.h5ad: run QC, cluster the cells and annotate cell types.
+Explain what you find and how confident you are.</code></pre><button class="copy" type="button">Copy</button></div>
+      </li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>How it works</h2>
+    <div class="grid">
+      <div>
+        <h3>Your agent reasons, scagent computes</h3>
+        <p>Each analysis step is a tool with fixed, tested code and a version. The agent chooses the steps
+          and interprets the results; the numbers come from the code.</p>
+      </div>
+      <div>
+        <h3>A durable record of every analysis</h3>
+        <p>Each analysis lives in <code>scagent_sessions/</code> in your project: events, state, every
+          dataset version, figure and file. Any conversation, in any agent, can pick it up.</p>
+      </div>
+      <div>
+        <h3>Checks before consequential steps</h3>
+        <p>Steps such as CellBender check the recorded evidence first and refuse, with the fix, when it is
+          missing.</p>
+      </div>
+      <div>
+        <h3>Runs on your machine</h3>
+        <p>Nothing is hosted. Your data and your GPU stay where they are, and analyses run on CPU when there
+          is no GPU.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>What's included</h2>
+    <ul class="chips">
+      <li>Quality control</li>
+      <li>Doublet detection</li>
+      <li>CellBender ambient RNA removal</li>
+      <li>Normalization and variable genes</li>
+      <li>PCA, neighbors, UMAP</li>
+      <li>Leiden clustering</li>
+      <li>Cluster QC</li>
+      <li>Batch investigation</li>
+      <li>scVI integration</li>
+      <li>Marker genes</li>
+      <li>CellTypist</li>
+      <li>SCimilarity</li>
+      <li>Figures</li>
+      <li>Analysis notebooks</li>
+      <li>Literature and web research</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Requirements</h2>
+    <dl class="reqs">
+      <dt>Tools</dt><dd><a href="https://docs.astral.sh/uv/">uv</a>, and <a href="https://pixi.sh">Pixi</a> to build environments (not needed on Iris)</dd>
+      <dt>Systems</dt><dd>Linux (x86-64 or ARM), macOS 14+ on Apple silicon</dd>
+      <dt>GPU</dt><dd>Optional. Used when available; CellBender needs CUDA</dd>
+      <dt>Agents</dt><dd>Tested with Claude Code, Codex and OpenCode; any MCP client works</dd>
+    </dl>
+  </section>
+
+  <footer>
+    <span>scagent · Apache-2.0</span>
+    <a href="https://github.com/sail-mskcc/scagent">GitHub</a>
+    <a href="https://pypi.org/project/sc-agent/">PyPI</a>
+    <a href="https://github.com/sail-mskcc/scagent/releases">Releases</a>
+  </footer>
+</main>
+<script>
+  // Tabs: one tablist per group; arrow keys move between tabs.
+  document.querySelectorAll('[role="tablist"]').forEach(function (list) {
+    var tabs = Array.prototype.slice.call(list.querySelectorAll('[role="tab"]'));
+    function select(tab) {
+      tabs.forEach(function (other) {
+        var on = other === tab;
+        other.setAttribute("aria-selected", on ? "true" : "false");
+        other.tabIndex = on ? 0 : -1;
+        document.getElementById(other.getAttribute("aria-controls")).hidden = !on;
+      });
+    }
+    tabs.forEach(function (tab, index) {
+      tab.addEventListener("click", function () { select(tab); });
+      tab.addEventListener("keydown", function (event) {
+        var step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+        if (!step) return;
+        var next = tabs[(index + step + tabs.length) % tabs.length];
+        select(next);
+        next.focus();
+      });
+    });
+  });
+  // Copy buttons copy the code block they sit in.
+  document.querySelectorAll(".copy").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var text = button.parentElement.querySelector("code").innerText;
+      navigator.clipboard.writeText(text).then(function () {
+        button.textContent = "Copied";
+        setTimeout(function () { button.textContent = "Copy"; }, 1500);
+      });
+    });
+  });
+</script>
+</body>
+</html>
