@@ -16,7 +16,7 @@ You need [uv](https://docs.astral.sh/uv/) and, for the compute environments,
 **1. Build the compute environments** (once per machine, and again after upgrading):
 
 ```bash
-uvx --from git+https://github.com/hussenmi/scagent-sdk scagent setup
+uvx --from git+https://github.com/sail-mskcc/scagent scagent setup
 ```
 
 This builds what the machine can run: RAPIDS single-cell, scVI and CellBender where CUDA is
@@ -28,10 +28,10 @@ shows the plan first. Upgrading rebuilds only environments whose pinned packages
 
 ```bash
 # Claude Code
-claude mcp add scagent -- uvx --from git+https://github.com/hussenmi/scagent-sdk scagent mcp
+claude mcp add scagent -- uvx --from git+https://github.com/sail-mskcc/scagent scagent mcp
 
 # Codex
-codex mcp add scagent -- uvx --from git+https://github.com/hussenmi/scagent-sdk scagent mcp
+codex mcp add scagent -- uvx --from git+https://github.com/sail-mskcc/scagent scagent mcp
 ```
 
 Codex asks you to approve each scagent call. To allow them all, add
@@ -44,7 +44,7 @@ OpenCode, in `opencode.json`:
   "mcp": {
     "scagent": {
       "type": "local",
-      "command": ["uvx", "--from", "git+https://github.com/hussenmi/scagent-sdk", "scagent", "mcp"]
+      "command": ["uvx", "--from", "git+https://github.com/sail-mskcc/scagent", "scagent", "mcp"]
     }
   }
 }
@@ -53,7 +53,7 @@ OpenCode, in `opencode.json`:
 Claude Code can also install it as a plugin, which adds a `/scagent:setup` command:
 
 ```text
-/plugin install scagent --marketplace hussenmi/scagent-sdk
+/plugin install scagent --marketplace sail-mskcc/scagent
 ```
 
 **3. Open your agent in a project folder and ask for an analysis.**
@@ -88,7 +88,7 @@ caches what it installed, so pass `--refresh` to pick up newer code.
 ## Development
 
 ```bash
-git clone git@github.com:hussenmi/scagent-sdk.git && cd scagent-sdk
+git clone git@github.com:sail-mskcc/scagent.git && cd scagent
 uv sync --all-extras
 .venv/bin/scagent setup          # on MSKCC's Iris: --site iris
 .venv/bin/python -m pytest
